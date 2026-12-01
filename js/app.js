@@ -3,7 +3,7 @@
   'use strict';
 
   // 软件版本号（单一来源）：更新时只需改这里 + sw.js 的 CACHE_NAME，同步脚本会校验两者一致
-  var APP_VERSION = 'v26';
+  var APP_VERSION = 'v27';
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -121,6 +121,7 @@
     remark: '',
     category: '',
     categoryFilter: null,
+    sortAsc: false,
     date: todayStr(),
     time: timeStr(),
     calendar: 'lunar',
@@ -156,7 +157,28 @@
     timers: {}, verifyTimers: {}, touching: {}, pendingRefresh: {}
   };
   var audioCtx = null;
+  var tickOsc = null;
+  var tickGain = null;
   var lastTickAt = 0;
+
+  // 复用同一个振荡器，避免快速滑动时反复创建节点造成卡顿
+  function ensureTickAudio() {
+    if (!audioCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      audioCtx = new AC();
+      tickOsc = audioCtx.createOscillator();
+      tickGain = audioCtx.createGain();
+      tickOsc.type = 'triangle';
+      tickOsc.frequency.value = 1050;
+      tickGain.gain.value = 0.0001;
+      tickOsc.connect(tickGain);
+      tickGain.connect(audioCtx.destination);
+      tickOsc.start();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return true;
+  }
 
   function tickSound() {
     if (!picker.sound) return;
@@ -165,18 +187,12 @@
     if (now - lastTickAt < 45) return;
     lastTickAt = now;
     try {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      var osc = audioCtx.createOscillator();
-      var gain = audioCtx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(1050, audioCtx.currentTime);
-      gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.05);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.055);
+      if (!ensureTickAudio()) return;
+      var t = audioCtx.currentTime;
+      tickGain.gain.cancelScheduledValues(t);
+      tickGain.gain.setValueAtTime(0.0001, t);
+      tickGain.gain.linearRampToValueAtTime(0.14, t + 0.008);
+      tickGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
     } catch (e) {}
   }
 
@@ -236,6 +252,25 @@
     return items;
   }
 
+  // 只更新选中项附近几格的颜色/缩放，做出圆弧立体感，避免整列重绘
+  function updateWheelDepth(col, idx) {
+    var list = col.firstElementChild;
+    if (!list || !list.children.length) return;
+    var max = list.children.length - 1;
+    var oldFrom = col._depthFrom || 0;
+    var oldTo = col._depthTo == null ? 0 : col._depthTo;
+    for (var j = Math.max(0, oldFrom); j <= Math.min(max, oldTo); j++) {
+      list.children[j].className = 'wheel-item';
+    }
+    var from = Math.max(0, idx - 3);
+    var to = Math.min(max, idx + 3);
+    for (var i = from; i <= to; i++) {
+      list.children[i].className = 'wheel-item w' + Math.abs(i - idx);
+    }
+    col._depthFrom = from;
+    col._depthTo = to;
+  }
+
   function renderWheelCol(key) {
     var col = document.querySelector('.wheel-col[data-key="' + key + '"]');
     if (!col) return;
@@ -247,6 +282,7 @@
       return '<div class="wheel-item">' + esc(it.label) + '</div>';
     }).join('') + '</div>';
     col.scrollTop = selected * 40;
+    updateWheelDepth(col, selected);
   }
 
   function renderAllWheels() {
@@ -282,6 +318,7 @@
     var target = idx * ITEM_H;
     // 以最终对齐的格子为准同步值，避免显示与选中值不一致
     if (items[idx] && picker[key] !== items[idx].value) picker[key] = items[idx].value;
+    updateWheelDepth(col, idx);
     if (Math.abs(col.scrollTop - target) < 1) return;
     clearTimeout(picker.verifyTimers[key]);
     if (col.scrollTo) {
@@ -342,6 +379,7 @@
     var value = items[idx].value;
     if (picker[key] !== value) {
       picker[key] = value;
+      updateWheelDepth(col, idx);
       tickSound();
       tickVibration();
     }
@@ -626,6 +664,7 @@
 
   function visibleCases() {
     var all = CaseStore.list();
+    if (state.sortAsc) all = all.slice().reverse();
     if (state.categoryFilter !== null) {
       all = all.filter(function (c) { return (c.category || '') === state.categoryFilter; });
     }
@@ -656,6 +695,8 @@
     $('btn-empty-to-input').classList.toggle('hidden', searching || filtering);
     listEl.classList.toggle('manage-mode', state.manageMode);
     $('btn-manage-cases').textContent = state.manageMode ? '完成' : '管理';
+    $('btn-sort-cases').textContent = state.sortAsc ? '排序↑' : '排序↓';
+    $('btn-sort-cases').title = state.sortAsc ? '当前：最早在前，点击改为最新在前' : '当前：最新在前，点击改为最早在前';
     $('case-toolbar').classList.toggle('hidden', !state.manageMode);
     $('cases-footer').classList.toggle('hidden', state.manageMode);
     // 在具体分类下，删除只移出分类，命例仍保留在“全部”中
@@ -663,7 +704,7 @@
     $('btn-delete-selected').textContent = inNamedCategory ? '批量移出' : '批量删除';
     $('btn-delete-selected').classList.toggle('danger', !inNamedCategory);
 
-    listEl.innerHTML = cases.map(function (c) {
+    listEl.innerHTML = cases.map(function (c, index) {
       var selected = !!state.selected[c.id];
       var meta = (c.calendar === 'lunar' && c.displayDate && c.displayDate.year)
         ? formatDisplayDate('lunar', c.displayDate)
@@ -673,6 +714,7 @@
         + '<input type="checkbox" class="case-check" ' + (selected ? 'checked' : '') + ' data-id="' + esc(c.id) + '" aria-label="选择命例">'
         + '<div class="case-main" data-open="' + esc(c.id) + '">'
         + '<div class="case-meta">'
+        + '<span class="case-index">' + (index + 1) + '</span>'
         + '<span class="case-name">' + esc(c.name || '未命名') + '</span>'
         + (cat ? '<span class="case-cat" title="' + esc(cat) + '">' + esc(cat) + '</span>' : '')
         + '<span class="case-gender">' + (c.gender === 0 ? '女' : '男') + '</span>'
@@ -1036,6 +1078,11 @@
       }
     };
 
+    $('btn-sort-cases').onclick = function () {
+      state.sortAsc = !state.sortAsc;
+      renderCases();
+      toast(state.sortAsc ? '已按最早在前排列' : '已按最新在前排列');
+    };
     $('btn-manage-cases').onclick = function () {
       state.manageMode = !state.manageMode;
       if (!state.manageMode) state.selected = {};
