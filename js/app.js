@@ -3,7 +3,7 @@
   'use strict';
 
   // 软件版本号（单一来源）：更新时只需改这里 + sw.js 的 CACHE_NAME，同步脚本会校验两者一致
-  var APP_VERSION = 'v27';
+  var APP_VERSION = 'v28';
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -160,6 +160,7 @@
   var tickOsc = null;
   var tickGain = null;
   var lastTickAt = 0;
+  var audioUnlocked = false;
 
   // 复用同一个振荡器，避免快速滑动时反复创建节点造成卡顿
   function ensureTickAudio() {
@@ -176,8 +177,24 @@
       tickGain.connect(audioCtx.destination);
       tickOsc.start();
     }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
     return true;
+  }
+
+  // 必须在用户手势里解锁音频，否则移动端首次滑动常常没声音
+  function unlockAudio() {
+    if (!ensureTickAudio()) return;
+    try {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      if (!audioUnlocked) {
+        var buf = audioCtx.createBuffer(1, 1, audioCtx.sampleRate);
+        var src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.connect(audioCtx.destination);
+        src.start(0);
+        src.onended = function () { try { src.disconnect(); } catch (e) {} };
+        audioUnlocked = true;
+      }
+    } catch (e) {}
   }
 
   function tickSound() {
@@ -188,6 +205,7 @@
     lastTickAt = now;
     try {
       if (!ensureTickAudio()) return;
+      if (audioCtx.state === 'suspended') audioCtx.resume();
       var t = audioCtx.currentTime;
       tickGain.gain.cancelScheduledValues(t);
       tickGain.gain.setValueAtTime(0.0001, t);
@@ -973,7 +991,7 @@
       syncInputUI();
     };
 
-    $('btn-pick-datetime').onclick = openPicker;
+    $('btn-pick-datetime').onclick = function () { unlockAudio(); openPicker(); };
     document.querySelectorAll('.cal-tab').forEach(function (b) {
       b.onclick = function () { switchCalendar(this.dataset.cal); };
     });
@@ -981,7 +999,7 @@
       picker.sound = !picker.sound;
       saveFeedback();
       syncFeedbackUI();
-      if (picker.sound) tickSound();
+      if (picker.sound) { unlockAudio(); tickSound(); }
     };
     $('dt-vibrate-toggle').onclick = function () {
       picker.vibrate = !picker.vibrate;
@@ -995,6 +1013,7 @@
       col.addEventListener('touchstart', function () {
         picker.touching[key] = true;
         clearTimeout(picker.timers[key]);
+        unlockAudio();
       }, { passive: true });
       var onTouchEnd = function () {
         picker.touching[key] = false;
