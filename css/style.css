@@ -429,6 +429,16 @@ html, body {
 }
 .result-remark-text.empty { color: #999; }
 
+.save-status {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+.save-status.saved { color: #2e7d32; background: #edf7ee; }
+.save-status.unsaved { color: #b26a00; background: #fff4e0; }
+
 .result-tail {
   margin: 18px 2px 6px;
   font-size: 13px;
