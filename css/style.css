@@ -511,6 +511,14 @@ html, body {
   line-height: 1.35;
   min-width: 0;
 }
+.case-meta .case-index {
+  flex: 0 0 auto;
+  min-width: 18px;
+  text-align: right;
+  font-size: 12px;
+  color: #aaa;
+  font-variant-numeric: tabular-nums;
+}
 .case-meta .case-name {
   flex: 0 0 auto;
   max-width: 40%;
@@ -755,6 +763,27 @@ html, body {
   height: 220px;
   background: #fff;
   overflow: hidden;
+  perspective: 900px;
+  perspective-origin: 50% 50%;
+}
+/* 上下渐隐，配合倾斜形成圆柱弧面感 */
+.wheel-wrap::before,
+.wheel-wrap::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 74px;
+  z-index: 3;
+  pointer-events: none;
+}
+.wheel-wrap::before {
+  top: 0;
+  background: linear-gradient(to bottom, #fff 0%, rgba(255,255,255,.86) 45%, rgba(255,255,255,0) 100%);
+}
+.wheel-wrap::after {
+  bottom: 0;
+  background: linear-gradient(to top, #fff 0%, rgba(255,255,255,.86) 45%, rgba(255,255,255,0) 100%);
 }
 .wheel-highlight {
   position: absolute;
@@ -762,8 +791,11 @@ html, body {
   left: 6px;
   right: 6px;
   height: 40px;
-  background: #ededed;
+  background: #fff6f6;
+  border-top: 1px solid #f2d7d7;
+  border-bottom: 1px solid #f2d7d7;
   border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.04);
   pointer-events: none;
   z-index: 0;
 }
@@ -772,6 +804,7 @@ html, body {
   height: 220px;
   position: relative;
   z-index: 1;
+  transform-style: preserve-3d;
 }
 .wheel-col {
   flex: 1 1 0;
@@ -783,6 +816,8 @@ html, body {
   overscroll-behavior: contain;
   scrollbar-width: none;
   -ms-overflow-style: none;
+  transform: rotateX(14deg);
+  transform-style: preserve-3d;
 }
 .wheel-col::-webkit-scrollbar { display: none; }
 .wheel-list { padding: 90px 0; }
@@ -791,10 +826,17 @@ html, body {
   line-height: 40px;
   text-align: center;
   font-size: 19px;
-  color: #222;
+  color: #9a9a9a;
   white-space: nowrap;
+  opacity: .5;
+  backface-visibility: hidden;
+  transform: rotateX(-14deg) scale(.8);
+  transition: transform .12s ease, color .12s ease, opacity .12s ease;
 }
-.wheel-item.far { color: #aaa; }
+.wheel-item.w0 { color: #c62828; font-weight: 600; opacity: 1; transform: rotateX(-14deg) scale(1.06); }
+.wheel-item.w1 { color: #777; opacity: .85; transform: rotateX(-14deg) scale(.96); }
+.wheel-item.w2 { color: #aaa; opacity: .68; transform: rotateX(-14deg) scale(.88); }
+.wheel-item.w3 { color: #c4c4c4; opacity: .45; transform: rotateX(-14deg) scale(.8); }
 .dt-footnote {
   display: flex;
   align-items: center;
