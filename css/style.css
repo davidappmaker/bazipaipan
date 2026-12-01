@@ -810,6 +810,7 @@ html, body {
   flex: 1 1 0;
   min-width: 0;
   height: 220px;
+  overflow-x: hidden;
   overflow-y: scroll;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
