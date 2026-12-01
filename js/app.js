@@ -2,8 +2,9 @@
 (function () {
   'use strict';
 
-  // 软件版本号（单一来源）：更新时只需改这里 + sw.js 的 CACHE_NAME，同步脚本会校验两者一致
-  var APP_VERSION = 'v28';
+  // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
+  var APP_VERSION = 'v29';
+  var APP_DATE = '2026-12-01';
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -271,12 +272,12 @@
   }
 
   // 只更新选中项附近几格的颜色/缩放，做出圆弧立体感，避免整列重绘
-  function updateWheelDepth(col, idx) {
+  function updateWheelDepth(col, idx, reset) {
     var list = col.firstElementChild;
     if (!list || !list.children.length) return;
     var max = list.children.length - 1;
-    var oldFrom = col._depthFrom || 0;
-    var oldTo = col._depthTo == null ? 0 : col._depthTo;
+    var oldFrom = reset ? 0 : (col._depthFrom || 0);
+    var oldTo = reset ? max : (col._depthTo == null ? 0 : col._depthTo);
     for (var j = Math.max(0, oldFrom); j <= Math.min(max, oldTo); j++) {
       list.children[j].className = 'wheel-item';
     }
@@ -293,14 +294,33 @@
     var col = document.querySelector('.wheel-col[data-key="' + key + '"]');
     if (!col) return;
     var items = wheelItems(key);
-    col._items = items;
     var selected = 0;
     for (var i = 0; i < items.length; i++) if (items[i].value === picker[key]) selected = i;
-    col.innerHTML = '<div class="wheel-list">' + items.map(function (it) {
-      return '<div class="wheel-item">' + esc(it.label) + '</div>';
-    }).join('') + '</div>';
+    // 月份停下时若日期列表与选中项都没变，不重建 DOM，避免闪动
+    var sig = items.length + ':' + items.map(function (it) { return it.value + '_' + it.label; }).join(',') + '@' + selected;
+    if (col._sig === sig && col.firstElementChild) return;
+    col._sig = sig;
+    col._items = items;
+    var list = col.firstElementChild;
+    if (list && list.classList && list.classList.contains('wheel-list')) {
+      // 复用已有节点，月份天数变化也只是增删末尾几项，不会整列闪一下
+      while (list.children.length > items.length) list.removeChild(list.lastChild);
+      while (list.children.length < items.length) {
+        var node = document.createElement('div');
+        node.className = 'wheel-item';
+        list.appendChild(node);
+      }
+      for (var j = 0; j < items.length; j++) {
+        if (list.children[j].textContent !== items[j].label) list.children[j].textContent = items[j].label;
+      }
+    } else {
+      col.innerHTML = '<div class="wheel-list">' + items.map(function (it) {
+        return '<div class="wheel-item">' + esc(it.label) + '</div>';
+      }).join('') + '</div>';
+      list = col.firstElementChild;
+    }
     col.scrollTop = selected * 40;
-    updateWheelDepth(col, selected);
+    updateWheelDepth(col, selected, true);
   }
 
   function renderAllWheels() {
@@ -512,28 +532,40 @@
     syncInputUI();
   }
 
+  // 写入后回读确认，避免“提示已保存但实际没写进去”
+  function persistCase(input, existingId) {
+    if (existingId) {
+      var ok = CaseStore.update(existingId, input);
+      if (ok && CaseStore.get(existingId)) return existingId;
+    }
+    var id = CaseStore.add(input);
+    if (id && CaseStore.get(id)) return id;
+    return null;
+  }
+
   function calculate(saveOverride) {
     var input = currentInput();
     if (!input.date || !input.time) { toast('请先选择公历时间'); return; }
     try {
       var result = Bazi.compute(input);
       state.currentResult = result;
-      renderResult(result);
-      showView('result');
-
+      var hadId = !!state.currentCaseId;
       var shouldSave = typeof saveOverride === 'boolean' ? saveOverride : state.save;
-      if (shouldSave && !state.currentCaseId) {
-        var id = CaseStore.add(input);
-        if (id) {
-          state.currentCaseId = id;
-          toast('命例已保存');
+      if (shouldSave) {
+        var savedId = persistCase(input, state.currentCaseId);
+        if (savedId) {
+          state.currentCaseId = savedId;
         } else {
+          state.currentCaseId = null;
           toast('保存失败，本地存储空间可能已满');
         }
-      } else if (shouldSave && state.currentCaseId) {
-        CaseStore.update(state.currentCaseId, input);
-        toast('命例已更新');
+      } else {
+        // 关闭保存时不再沿用旧命例 ID，避免结果页误显示“已保存”
+        state.currentCaseId = null;
       }
+      renderResult(result);
+      showView('result');
+      if (shouldSave && state.currentCaseId) toast(hadId ? '命例已更新' : '命例已保存');
     } catch (e) {
       toast('排盘失败：' + e.message);
     }
@@ -547,7 +579,9 @@
       + '<p>北京时间：' + esc(r.beijingText) + '</p>';
     if (r.correctionText) info += '<p>' + esc(r.correctionText) + '</p>';
     info += '<p>虚岁：' + esc(r.xuAge) + '岁 · 年龄：' + esc(r.ageText) + '</p>'
-      + '<p>农历：' + esc(r.lunarText) + '</p>';
+      + '<p>农历：' + esc(r.lunarText) + '</p>'
+      + '<p class="save-status ' + (state.currentCaseId ? 'saved' : 'unsaved') + '">'
+      + (state.currentCaseId ? '✓ 已保存到命例' : '未保存到命例') + '</p>';
 
     var d = state.display;
     var pillars = r.pillars.map(function (p) {
@@ -648,7 +682,7 @@
       + '<div class="result-remark-text' + (r.input.remark ? '' : ' empty') + '">'
       + (r.input.remark ? esc(r.input.remark) : '暂无备注，点击添加')
       + '</div></div>'
-      + '<div class="result-tail">八字排盘 ' + APP_VERSION + ' · 结果仅供传统文化研究参考</div>';
+      + '<div class="result-tail">八字排盘 ' + APP_VERSION + ' · 修改日期 ' + APP_DATE + ' · 结果仅供传统文化研究参考</div>';
   }
 
   /* ---------- 命例页 ---------- */
@@ -1087,13 +1121,16 @@
     };
     $('btn-save-current').onclick = function () {
       if (!state.currentResult) { toast('请先排盘'); return; }
-      if (state.currentCaseId) {
-        CaseStore.update(state.currentCaseId, currentInput());
-        toast('命例已更新');
+      var hadId = !!state.currentCaseId;
+      var id = persistCase(currentInput(), state.currentCaseId);
+      if (id) {
+        state.currentCaseId = id;
+        renderResult(state.currentResult);
+        toast(hadId ? '命例已更新' : '命例已保存');
       } else {
-        var id = CaseStore.add(currentInput());
-        if (id) { state.currentCaseId = id; toast('命例已保存'); }
-        else toast('保存失败');
+        state.currentCaseId = null;
+        renderResult(state.currentResult);
+        toast('保存失败，本地存储空间可能已满');
       }
     };
 
@@ -1376,7 +1413,7 @@
 
   /* ---------- 启动 ---------- */
   var versionEl = $('app-version');
-  if (versionEl) versionEl.textContent = '八字排盘 · 版本 ' + APP_VERSION;
+  if (versionEl) versionEl.textContent = '八字排盘 · 版本 ' + APP_VERSION + ' · 修改日期 ' + APP_DATE;
   syncInputUI();
   bind();
   syncFeedbackUI();
