@@ -4,7 +4,7 @@
 
   var KEY = 'bazi_pwa_cases_v1';
 
-  function read() {
+  function readRaw() {
     try {
       var raw = global.localStorage.getItem(KEY);
       if (!raw) return [];
@@ -15,13 +15,34 @@
     }
   }
 
-  function write(list) {
+  function writeRaw(list) {
     try {
       global.localStorage.setItem(KEY, JSON.stringify(list));
       return true;
     } catch (e) {
       return false;
     }
+  }
+
+  // 老数据没有序号时按创建时间补上；以后序号固定跟随命例，排序不再改动
+  function migrateSeq() {
+    var all = readRaw();
+    var need = false;
+    all.slice().sort(function (a, b) {
+      return String(a.createdAt).localeCompare(String(b.createdAt));
+    }).forEach(function (c, i) {
+      if (!(Number(c.seq) > 0)) { c.seq = i + 1; need = true; }
+    });
+    if (need) writeRaw(all);
+    return all;
+  }
+
+  function read() {
+    return migrateSeq();
+  }
+
+  function write(list) {
+    return writeRaw(list);
   }
 
   function uid() {
@@ -35,6 +56,7 @@
       gender: input.gender === 0 ? 0 : 1,
       remark: String(input.remark || '').trim(),
       category: String(input.category || '').trim().slice(0, 20),
+      seq: Number(input.seq) > 0 ? Number(input.seq) : 0,
       date: String(input.date || ''),
       time: String(input.time || ''),
       calendar: input.calendar === 'lunar' ? 'lunar' : 'solar',
@@ -68,6 +90,9 @@
   function add(input) {
     var all = read();
     var item = normalize(input);
+    var maxSeq = 0;
+    all.forEach(function (c) { if (Number(c.seq) > maxSeq) maxSeq = Number(c.seq); });
+    item.seq = maxSeq + 1;
     all.push(item);
     return write(all) ? item.id : null;
   }
@@ -89,6 +114,9 @@
     ids.forEach(function (id) { set[id] = true; });
     var all = read();
     var kept = all.filter(function (item) { return !set[item.id]; });
+    // 删除后剩余命例重新连续编号
+    kept.sort(function (a, b) { return (Number(a.seq) || 0) - (Number(b.seq) || 0); });
+    kept.forEach(function (c, i) { c.seq = i + 1; });
     return write(kept) ? (all.length - kept.length) : 0;
   }
 
@@ -122,12 +150,14 @@
       if (!Array.isArray(incoming)) return 0;
       var all = read();
       var existing = {};
-      all.forEach(function (c) { existing[c.id] = true; });
+      var maxSeq = 0;
+      all.forEach(function (c) { existing[c.id] = true; if (Number(c.seq) > maxSeq) maxSeq = Number(c.seq); });
       var added = 0;
       incoming.forEach(function (raw) {
         if (!raw || !raw.date || !raw.time) return;
         var item = normalize(raw);
         if (!item.id || existing[item.id]) item.id = uid();
+        item.seq = ++maxSeq;
         all.push(item);
         added++;
       });
