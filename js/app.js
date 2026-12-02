@@ -3,8 +3,8 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v29';
-  var APP_DATE = '2026-12-01';
+  var APP_VERSION = 'v30';
+  var APP_DATE = '2026-12-02';
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -299,6 +299,11 @@
     // 月份停下时若日期列表与选中项都没变，不重建 DOM，避免闪动
     var sig = items.length + ':' + items.map(function (it) { return it.value + '_' + it.label; }).join(',') + '@' + selected;
     if (col._sig === sig && col.firstElementChild) return;
+    // 年份停下导致月份列表重建时，若选中项还是同一格，保留当前滚动位置，不跳一下
+    var oldItems = col._items || [];
+    var oldIdx = wheelIndex(col);
+    var oldValue = oldItems[oldIdx] ? oldItems[oldIdx].value : null;
+    var keepScroll = oldValue !== null && oldValue === items[selected].value && oldIdx === selected;
     col._sig = sig;
     col._items = items;
     var list = col.firstElementChild;
@@ -319,7 +324,7 @@
       }).join('') + '</div>';
       list = col.firstElementChild;
     }
-    col.scrollTop = selected * 40;
+    if (!keepScroll) col.scrollTop = selected * 40;
     updateWheelDepth(col, selected, true);
   }
 
@@ -388,6 +393,11 @@
     }
     updatePickerPreview();
     snapWheel(col, key);
+    // 手指滑动期间被年份联动推迟的刷新，等本列吸附完再做，避免惯性中重置滚动位置
+    if (picker.pendingRefresh[key]) {
+      delete picker.pendingRefresh[key];
+      renderWheelCol(key);
+    }
   }
 
   function scheduleSnap(col, key, delay) {
@@ -766,7 +776,7 @@
         + '<input type="checkbox" class="case-check" ' + (selected ? 'checked' : '') + ' data-id="' + esc(c.id) + '" aria-label="选择命例">'
         + '<div class="case-main" data-open="' + esc(c.id) + '">'
         + '<div class="case-meta">'
-        + '<span class="case-index">' + (index + 1) + '</span>'
+        + '<span class="case-index">' + (Number(c.seq) > 0 ? Number(c.seq) : index + 1) + '</span>'
         + '<span class="case-name">' + esc(c.name || '未命名') + '</span>'
         + (cat ? '<span class="case-cat" title="' + esc(cat) + '">' + esc(cat) + '</span>' : '')
         + '<span class="case-gender">' + (c.gender === 0 ? '女' : '男') + '</span>'
@@ -1051,11 +1061,8 @@
       }, { passive: true });
       var onTouchEnd = function () {
         picker.touching[key] = false;
-        if (picker.pendingRefresh[key]) {
-          delete picker.pendingRefresh[key];
-          renderWheelCol(key);
-        }
-        // 手指离开后惯性滚动还会继续，由后续 scroll 事件不断推迟吸附
+        // 手指离开后惯性滚动还会继续，由后续 scroll 事件不断推迟吸附；
+        // 之前推迟的联动刷新在吸附完成后再执行，防止月份列闪跳
         scheduleSnap(col, key, 60);
       };
       col.addEventListener('touchend', onTouchEnd, { passive: true });
