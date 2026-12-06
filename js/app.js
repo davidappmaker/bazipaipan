@@ -3,8 +3,8 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v30';
-  var APP_DATE = '2026-12-02';
+  var APP_VERSION = 'v31';
+  var APP_DATE = '2026-12-06';
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -490,7 +490,14 @@
     if (active.id === 'view-input') {
       showView('cases');
     } else if (active.id === 'view-result') {
-      showView(state.resultOrigin === 'cases' ? 'cases' : 'input');
+      if (state.resultOrigin === 'cases') {
+        showView('cases');
+      } else {
+        // 从输入页排盘进入结果页：返回时按“新建下一条”处理，
+        // 否则 currentCaseId 会沿用上一条，下次排盘变成覆盖旧命例
+        resetForNewCase();
+        showView('input');
+      }
     } else if (active.id === 'view-cases') {
       resetForNewCase();
       showView('input');
@@ -559,6 +566,7 @@
     try {
       var result = Bazi.compute(input);
       state.currentResult = result;
+      state.resultOrigin = 'input';
       var hadId = !!state.currentCaseId;
       var shouldSave = typeof saveOverride === 'boolean' ? saveOverride : state.save;
       if (shouldSave) {
@@ -1072,6 +1080,15 @@
       }
     });
     $('btn-datetime-confirm').onclick = function () {
+      // 以每列当前实际停在的格子为准，避免滚动事件滞后导致刚选的年份没被应用
+      ['year', 'month', 'day', 'hour', 'minute'].forEach(function (key) {
+        var col = document.querySelector('.wheel-col[data-key="' + key + '"]');
+        if (!col || !col._items || !col._items.length) return;
+        var idx = wheelIndex(col);
+        if (col._items[idx]) picker[key] = col._items[idx].value;
+      });
+      resetWheelTimers();
+      clampPicker();
       var s = pickerToSolar(picker);
       state.calendar = picker.cal;
       state.displayDate = {
@@ -1081,7 +1098,6 @@
       state.date = s.year + '-' + pad(s.month) + '-' + pad(s.day);
       state.time = pad(s.hour) + ':' + pad(s.minute);
       syncInputUI();
-      resetWheelTimers();
       $('datetime-modal').classList.add('hidden');
     };
 
