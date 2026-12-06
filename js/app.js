@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v31';
+  var APP_VERSION = 'v32';
   var APP_DATE = '2026-12-06';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -45,6 +45,14 @@
   function timeStr() {
     var d = new Date();
     return pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  // 命例生成（保存）时间：本地时区显示，兼容老数据
+  function formatCreatedAt(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+      + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
   function esc(s) {
     return String(s == null ? '' : s)
@@ -597,8 +605,12 @@
       + '<p>北京时间：' + esc(r.beijingText) + '</p>';
     if (r.correctionText) info += '<p>' + esc(r.correctionText) + '</p>';
     info += '<p>虚岁：' + esc(r.xuAge) + '岁 · 年龄：' + esc(r.ageText) + '</p>'
-      + '<p>农历：' + esc(r.lunarText) + '</p>'
-      + '<p class="save-status ' + (state.currentCaseId ? 'saved' : 'unsaved') + '">'
+      + '<p>农历：' + esc(r.lunarText) + '</p>';
+    var savedCase = state.currentCaseId ? CaseStore.get(state.currentCaseId) : null;
+    if (savedCase) {
+      info += '<p class="created-time">生成时间：' + esc(formatCreatedAt(savedCase.createdAt)) + '</p>';
+    }
+    info += '<p class="save-status ' + (state.currentCaseId ? 'saved' : 'unsaved') + '">'
       + (state.currentCaseId ? '✓ 已保存到命例' : '未保存到命例') + '</p>';
 
     var d = state.display;
@@ -793,6 +805,7 @@
         + '<div class="case-remark' + (c.remark ? '' : ' empty') + '" data-edit-remark="' + esc(c.id) + '">'
         + (c.remark ? '<span class="remark-tag">备注</span>' + esc(c.remark) : '点击添加备注')
         + '</div>'
+        + (c.createdAt ? '<div class="case-created">生成时间：' + esc(formatCreatedAt(c.createdAt)) + '</div>' : '')
         + '</div>'
         + '<button type="button" class="case-edit" data-edit-case="' + esc(c.id) + '">修改</button>'
         + (inNamedCategory
