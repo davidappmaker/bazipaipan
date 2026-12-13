@@ -3,8 +3,8 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v32';
-  var APP_DATE = '2026-12-06';
+  var APP_VERSION = 'v33';
+  var APP_DATE = '2026-12-13';
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -482,6 +482,22 @@
     updatePickerPreview();
   }
 
+  // “当前时间”按钮：把五列滚轮直接设为当前时刻（保持当前公历/农历模式）
+  function setPickerNow() {
+    var parts = solarToPicker(nowParts(), picker.cal);
+    picker.year = parts.year;
+    picker.month = parts.month;
+    picker.day = parts.day;
+    picker.hour = parts.hour;
+    picker.minute = parts.minute;
+    clampPicker();
+    resetWheelTimers();
+    renderAllWheels();
+    updatePickerPreview();
+    tickSound();
+    tickVibration();
+  }
+
   function showView(name) {
     ['input', 'result', 'cases'].forEach(function (v) {
       $('view-' + v).classList.toggle('active', v === name);
@@ -501,9 +517,11 @@
       if (state.resultOrigin === 'cases') {
         showView('cases');
       } else {
-        // 从输入页排盘进入结果页：返回时按“新建下一条”处理，
-        // 否则 currentCaseId 会沿用上一条，下次排盘变成覆盖旧命例
-        resetForNewCase();
+        // 从输入页排盘进入结果页：返回后仍保留刚输入的日期时间，
+        // 但必须清掉关联 ID，否则下次排盘会覆盖刚保存的命例
+        state.currentCaseId = null;
+        state.currentResult = null;
+        syncInputUI();
         showView('input');
       }
     } else if (active.id === 'view-cases') {
@@ -1036,7 +1054,13 @@
     $('btn-input-back').onclick = goBack;
     $('btn-goto-cases').onclick = function () { state.currentCaseId = null; showView('cases'); };
     $('btn-result-back').onclick = goBack;
-    $('btn-result-to-input').onclick = function () { resetForNewCase(); showView('input'); };
+    $('btn-result-to-input').onclick = function () {
+      // 返回输入页保留刚输入的日期时间，只清关联避免覆盖
+      state.currentCaseId = null;
+      state.currentResult = null;
+      syncInputUI();
+      showView('input');
+    };
     $('btn-cases-back').onclick = goBack;
     $('btn-empty-to-input').onclick = function () { resetForNewCase(); showView('input'); };
 
@@ -1060,6 +1084,7 @@
     document.querySelectorAll('.cal-tab').forEach(function (b) {
       b.onclick = function () { switchCalendar(this.dataset.cal); };
     });
+    $('btn-datetime-now').onclick = function () { unlockAudio(); setPickerNow(); };
     $('dt-sound-toggle').onclick = function () {
       picker.sound = !picker.sound;
       saveFeedback();
