@@ -3,8 +3,8 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v33';
-  var APP_DATE = '2026-12-13';
+  var APP_VERSION = 'v34';
+  var APP_DATE = '2026-12-15';
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -708,17 +708,21 @@
           : '');
     }
 
-    var palaceHtml = '';
-    if (d.liunian && (r.taiyuan || r.minggong)) {
-      var tai = r.taiyuan || {};
-      var ming = r.minggong || {};
-      palaceHtml = '<div class="palace-row">'
-        + '<div><span>胎元</span><b>' + esc(tai.ganzhi || '') + '</b>'
-        + (tai.nayin ? '<em>（' + esc(tai.nayin) + '）</em>' : '') + '</div>'
-        + '<div><span>命宫</span><b>' + esc(ming.ganzhi || '') + '</b>'
-        + (ming.nayin ? '<em>（' + esc(ming.nayin) + '）</em>' : '') + '</div>'
-        + '</div>';
+    // 命宫始终显示；胎元仍只在开启流年时显示
+    var palaceItems = [];
+    if (d.liunian && r.taiyuan && r.taiyuan.ganzhi) {
+      var tai = r.taiyuan;
+      palaceItems.push('<div><span>胎元</span><b>' + esc(tai.ganzhi) + '</b>'
+        + (tai.nayin ? '<em>（' + esc(tai.nayin) + '）</em>' : '') + '</div>');
     }
+    if (r.minggong && r.minggong.ganzhi) {
+      var ming = r.minggong;
+      palaceItems.push('<div><span>命宫</span><b>' + esc(ming.ganzhi) + '</b>'
+        + (ming.nayin ? '<em>（' + esc(ming.nayin) + '）</em>' : '') + '</div>');
+    }
+    var palaceHtml = palaceItems.length
+      ? '<div class="palace-row' + (palaceItems.length === 1 ? ' single' : '') + '">' + palaceItems.join('') + '</div>'
+      : '';
 
     $('result-content').innerHTML = ''
       + '<div class="result-info">' + info + '</div>'
