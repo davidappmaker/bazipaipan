@@ -3,8 +3,8 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v34';
-  var APP_DATE = '2026-12-15';
+  var APP_VERSION = 'v35';
+  var APP_DATE = '2026-12-26';
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -724,6 +724,8 @@
       ? '<div class="palace-row' + (palaceItems.length === 1 ? ' single' : '') + '">' + palaceItems.join('') + '</div>'
       : '';
 
+    var wuxingHtml = renderWuxing(r.wuxing);
+
     $('result-content').innerHTML = ''
       + '<div class="result-info">' + info + '</div>'
       + '<div class="pillars">' + pillars + '</div>'
@@ -734,7 +736,33 @@
       + '<div class="result-remark-text' + (r.input.remark ? '' : ' empty') + '">'
       + (r.input.remark ? esc(r.input.remark) : '暂无备注，点击添加')
       + '</div></div>'
+      + wuxingHtml
       + '<div class="result-tail">八字排盘 ' + APP_VERSION + ' · 修改日期 ' + APP_DATE + ' · 结果仅供传统文化研究参考</div>';
+  }
+
+  /* ---------- 五行数量（天干 + 地支藏干） ---------- */
+  function cnNumber(n) {
+    var digits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+    if (n < 10) return digits[n];
+    if (n === 10) return '十';
+    if (n < 20) return '十' + digits[n - 10];
+    var tens = Math.floor(n / 10);
+    var ones = n % 10;
+    return digits[tens] + '十' + (ones ? digits[ones] : '');
+  }
+
+  function renderWuxing(list) {
+    if (!list || !list.length) return '';
+    var items = list.filter(function (w) { return w.count > 0; });
+    if (!items.length) return '';
+    var clsMap = { '金': 'wx-jin', '木': 'wx-mu', '水': 'wx-shui', '火': 'wx-huo', '土': 'wx-tu' };
+    return '<div class="wuxing-row">'
+      + '<span class="wuxing-label">五行</span>'
+      + '<span class="wuxing-items">'
+      + items.map(function (w) {
+        return '<span class="wuxing-item ' + (clsMap[w.name] || '') + '">' + esc(w.name) + '<b>' + cnNumber(w.count) + '</b></span>';
+      }).join('')
+      + '</span></div>';
   }
 
   /* ---------- 命例页 ---------- */

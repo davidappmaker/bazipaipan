@@ -21,6 +21,29 @@
     '墓': '墓', '绝': '绝', '胎': '胎', '养': '养'
   };
 
+  // 五行统计：四柱天干 + 四支藏干（每个藏干各计 1）
+  var WUXING_GAN = {
+    '甲': '木', '乙': '木', '丙': '火', '丁': '火', '戊': '土',
+    '己': '土', '庚': '金', '辛': '金', '壬': '水', '癸': '水'
+  };
+  var WUXING_ORDER = ['金', '木', '水', '火', '土'];
+
+  function countWuxing(pillars) {
+    var counts = { '金': 0, '木': 0, '水': 0, '火': 0, '土': 0 };
+    function addGan(g) {
+      var wx = WUXING_GAN[g];
+      if (wx) counts[wx] += 1;
+    }
+    pillars.forEach(function (p) {
+      addGan(p.gan);
+      // p.hide 为藏干拼接字符串，如 "戊辛丁"，逐个计
+      String(p.hide || '').split('').forEach(addGan);
+    });
+    return WUXING_ORDER.map(function (name) {
+      return { name: name, count: counts[name] };
+    });
+  }
+
   var REGIONS = [
     { name: '未知地-即北京时间', longitude: null },
     { name: '北京', longitude: 116.4 },
@@ -246,6 +269,7 @@
       ageText: ageText(beijing),
       xuAge: (Lunar.fromDate(new Date()).getYear() - lunar.getYear() + 1),
       pillars: pillars,
+      wuxing: countWuxing(pillars),
       taiyuan: {
         ganzhi: taiyuan,
         nayin: LunarUtil.NAYIN[taiyuan] || ''
