@@ -3,8 +3,8 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v39';
-  var APP_DATE = '2026-12-28';
+  var APP_VERSION = 'v40';
+  var APP_DATE = '2026-12-29';
 
   var $ = function (id) { return document.getElementById(id); };
 
