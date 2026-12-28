@@ -7,22 +7,21 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="美股指数">
-  <meta name="description" content="美股三大指数实时行情：道琼斯、纳斯达克、标普500，每 30 秒自动刷新，可添加到桌面离线使用。">
+  <meta name="apple-mobile-web-app-title" content="全球指数">
+  <meta name="description" content="美国、日本、韩国、中国主要指数实时行情：道琼斯、纳斯达克、标普500、日经225、韩国KOSPI、上证指数、深证成指、创业板指、沪深300、科创50、恒生指数，每 30 秒自动刷新。">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" type="image/png" href="./icon-192.png">
-  <title>美股三大指数</title>
+  <title>全球主要指数</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
 <div id="app">
   <header class="topbar">
     <div class="title-wrap">
-      <h1>美股三大指数</h1>
+      <h1>全球主要指数</h1>
       <div class="sub">
-        <span id="market-status" class="pill">加载中</span>
-        <span id="update-time" class="update-time"></span>
+        <span id="update-time" class="update-time">加载中…</span>
       </div>
     </div>
     <button type="button" id="btn-refresh" class="refresh-btn" aria-label="立即刷新">刷新</button>
@@ -30,12 +29,17 @@
 
   <main class="content">
     <div id="error-bar" class="error-bar hidden"></div>
-    <div id="cards" class="cards">
-      <div class="card skeleton"></div>
-      <div class="card skeleton"></div>
-      <div class="card skeleton"></div>
+    <div id="sections">
+      <section class="sec">
+        <div class="grid">
+          <div class="tile skeleton"></div>
+          <div class="tile skeleton"></div>
+          <div class="tile skeleton"></div>
+          <div class="tile skeleton"></div>
+        </div>
+      </section>
     </div>
-    <p class="note">数据来源：腾讯行情（美股指数报价为美东时间）<br>交易时段每 30 秒自动刷新 · 红涨绿跌 · 美股节假日以行情为准</p>
+    <p class="note">数据来源：腾讯行情（美股、港股、A股）、东方财富（日经、韩国）<br>每 30 秒自动刷新 · 红涨绿跌 · 节假日以行情为准</p>
     <p class="version" id="app-version"></p>
   </main>
 </div>

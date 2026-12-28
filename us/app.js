@@ -1,26 +1,54 @@
-/* 美股三大指数：每 30 秒自动刷新（数据来源：腾讯行情） */
+/* 全球主要指数：美/日/韩/中，平铺卡片，每 30 秒自动刷新
+ * 数据来源：腾讯行情 qt.gtimg.cn（美股、港股、A股）+ 东方财富 push2（日经、韩国KOSPI，JSONP）
+ */
 (function () {
   'use strict';
 
-  var APP_VERSION = 'v1';
+  var APP_VERSION = 'v2';
   var APP_DATE = '2026-12-29';
   var REFRESH_MS = 30000;
 
-  var INDICES = [
-    { key: 'usDJI', name: '道琼斯', en: 'Dow Jones', code: 'DJI' },
-    { key: 'usIXIC', name: '纳斯达克', en: 'Nasdaq', code: 'IXIC' },
-    { key: 'usINX', name: '标普500', en: 'S&P 500', code: 'SPX' }
+  var TX_API = 'https://qt.gtimg.cn/q=usDJI,usIXIC,usINX,sh000001,sz399001,sz399006,sh000300,sh000688,hkHSI';
+  var EM_API = 'https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&secids=100.N225,100.KS11&fields=f2,f3,f4,f12,f13,f14,f15,f16,f18,f124';
+
+  var SECTIONS = [
+    {
+      id: 'us', title: '美国', tz: 'America/New_York',
+      items: [
+        { key: 'usDJI', name: '道琼斯', code: 'DJI' },
+        { key: 'usIXIC', name: '纳斯达克', code: 'IXIC' },
+        { key: 'usINX', name: '标普500', code: 'SPX' }
+      ]
+    },
+    {
+      id: 'jpkr', title: '日本 · 韩国', tz: 'Asia/Tokyo',
+      items: [
+        { key: 'N225', name: '日经225', code: 'N225' },
+        { key: 'KS11', name: '韩国KOSPI', code: 'KS11' }
+      ]
+    },
+    {
+      id: 'cn', title: '中国', tz: 'Asia/Shanghai',
+      items: [
+        { key: 'sh000001', name: '上证指数', code: '000001' },
+        { key: 'sz399001', name: '深证成指', code: '399001' },
+        { key: 'sz399006', name: '创业板指', code: '399006' },
+        { key: 'sh000300', name: '沪深300', code: '000300' },
+        { key: 'sh000688', name: '科创50', code: '000688' },
+        { key: 'hkHSI', name: '恒生指数', code: 'HSI' }
+      ]
+    }
   ];
-  var API = 'https://qt.gtimg.cn/q=usDJI,usIXIC,usINX';
 
   var $ = function (id) { return document.getElementById(id); };
 
   var state = {
-    quotes: {},
-    quoteTime: '',
+    txQuotes: {},   // 腾讯行情
+    emQuotes: {},   // 东方财富行情（日韩）
     loading: false,
     timer: null,
-    lastOk: null
+    lastOk: null,
+    emFailed: false
   };
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
@@ -32,11 +60,19 @@
     return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  /* 美东当前时间（不依赖手机时区） */
-  function etNow() {
+  function mergedQuotes() {
+    var out = {};
+    var k;
+    for (k in state.txQuotes) if (Object.prototype.hasOwnProperty.call(state.txQuotes, k)) out[k] = state.txQuotes[k];
+    for (k in state.emQuotes) if (Object.prototype.hasOwnProperty.call(state.emQuotes, k)) out[k] = state.emQuotes[k];
+    return out;
+  }
+
+  /* 指定时区的当前挂钟时间（不依赖手机时区） */
+  function tzNow(tz) {
     try {
       var fmtParts = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'America/New_York',
+        timeZone: tz,
         year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short',
         hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
       });
@@ -54,91 +90,223 @@
     } catch (e) { return null; }
   }
 
-  /* 行情时间形如 "2026-12-28 16:36:55"（美东时间） */
-  function parseQuoteTime(s) {
-    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(String(s || ''));
-    if (!m) return null;
-    return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+  function tzForKey(key) {
+    if (key.indexOf('us') === 0) return 'America/New_York';
+    if (key === 'hkHSI') return 'Asia/Hong_Kong';
+    if (key.indexOf('sh') === 0 || key.indexOf('sz') === 0) return 'Asia/Shanghai';
+    return 'Asia/Tokyo';
   }
 
-  function marketStatus() {
-    var t = etNow();
-    if (!t) return { text: '状态未知', cls: '' };
+  /* 腾讯行情时间：A股 "20261228161427" / 港股 "2026/12/28 18:31:02" / 美股 "2026-12-28 16:36:55"（均为当地挂钟时间） */
+  function parseTxTime(s) {
+    var m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(s || '');
+    if (m) return [m[1], m[2], m[3], m[4], m[5], m[6]];
+    m = /^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s || '');
+    if (m) return [m[1], m[2], m[3], m[4], m[5], m[6] || '0'];
+    return null;
+  }
+
+  function txAgeMs(key, timeStr) {
+    var p = parseTxTime(timeStr);
+    if (!p) return null;
+    var quoteMs = Date.UTC(+p[0], +p[1] - 1, +p[2], +p[3], +p[4], +p[5]);
+    var now = tzNow(tzForKey(key));
+    if (!now) return null;
+    return now.ms - quoteMs;
+  }
+
+  function marketStatus(sec, quotes) {
+    var t = tzNow(sec.tz);
+    if (!t) return { text: '', cls: '' };
     if (t.wd === 'Sat' || t.wd === 'Sun') return { text: '周末休市', cls: 'closed' };
-    if (t.mins >= 570 && t.mins < 960) {          // 9:30 - 16:00 ET
-      var qt = parseQuoteTime(state.quoteTime);
-      // 交易时段内行情时间超过 20 分钟没更新，多半是美股节假日
-      if (qt && (t.ms - qt) > 20 * 60000) return { text: '休市', cls: 'closed' };
-      return { text: '交易中', cls: 'open' };
+
+    var clock = 'closed';
+    if (sec.id === 'us') {
+      if (t.mins >= 570 && t.mins < 960) clock = 'open';
+      else if (t.mins >= 240 && t.mins < 570) clock = 'pre';
+      else if (t.mins >= 960 && t.mins < 1200) clock = 'after';
+    } else if (sec.id === 'jpkr') {
+      // 东京/首尔同为 UTC+9：9:00 - 15:30
+      if (t.mins >= 540 && t.mins < 930) clock = 'open';
+    } else {
+      // A股 9:30-11:30 / 13:00-15:00，港股 9:30-12:00 / 13:00-16:00，合并按 9:30-11:30 / 13:00-16:00
+      if ((t.mins >= 570 && t.mins < 690) || (t.mins >= 780 && t.mins < 960)) clock = 'open';
     }
-    if (t.mins >= 240 && t.mins < 570) return { text: '盘前', cls: 'pre' };     // 4:00 - 9:30
-    if (t.mins >= 960 && t.mins < 1200) return { text: '盘后', cls: 'after' };  // 16:00 - 20:00
-    return { text: '已收盘', cls: 'closed' };
+
+    if (clock === 'closed') return { text: '已收盘', cls: 'closed' };
+    if (clock === 'pre') return { text: '盘前', cls: 'pre' };
+    if (clock === 'after') return { text: '盘后', cls: 'after' };
+
+    // 交易时段内检查行情新鲜度：全部滞后超过 30 分钟视为休市（节假日）
+    var hasAny = false;
+    var fresh = false;
+    sec.items.forEach(function (it) {
+      var q = quotes[it.key];
+      if (!q) return;
+      hasAny = true;
+      if (q.ageMs != null && q.ageMs < 30 * 60000) fresh = true;
+    });
+    if (hasAny && !fresh) return { text: '休市', cls: 'closed' };
+    return { text: '交易中', cls: 'open' };
   }
 
   function decodeGBK(buf) {
-    try {
-      return new TextDecoder('gbk').decode(buf);
-    } catch (e) {
-      return new TextDecoder('utf-8').decode(buf);
-    }
+    try { return new TextDecoder('gbk').decode(buf); }
+    catch (e) { return new TextDecoder('utf-8').decode(buf); }
   }
 
-  function parseQuotes(text) {
+  function parseTx(text) {
     var out = {};
     var re = /v_([A-Za-z0-9_]+)="([^"]*)"/g;
     var m;
     while ((m = re.exec(text))) {
+      var key = m[1];
       var f = m[2].split('~');
       if (f.length < 35) continue;
       var price = parseFloat(f[3]);
       if (!isFinite(price) || price <= 0) continue;
-      out[m[1]] = {
+      var prevClose = parseFloat(f[4]);
+      var change = parseFloat(f[31]);
+      var pct = parseFloat(f[32]);
+      if (!isFinite(change)) change = price - prevClose;
+      if (!isFinite(pct)) pct = prevClose ? (price - prevClose) / prevClose * 100 : 0;
+      out[key] = {
         price: price,
-        prevClose: parseFloat(f[4]),
-        open: parseFloat(f[5]),
-        time: f[30] || '',
-        change: parseFloat(f[31]),
-        pct: parseFloat(f[32]),
+        prevClose: prevClose,
+        change: change,
+        pct: pct,
         high: parseFloat(f[33]),
-        low: parseFloat(f[34])
+        low: parseFloat(f[34]),
+        ageMs: txAgeMs(key, f[30])
       };
     }
     return out;
   }
 
+  function parseEm(data) {
+    var out = {};
+    var diff = data && data.data && data.data.diff;
+    if (!diff) return out;
+    for (var i = 0; i < diff.length; i++) {
+      var row = diff[i];
+      var price = parseFloat(row.f2);
+      if (!isFinite(price) || price <= 0) continue;
+      var prevClose = parseFloat(row.f18);
+      var change = parseFloat(row.f4);
+      var pct = parseFloat(row.f3);
+      if (!isFinite(change)) change = price - prevClose;
+      if (!isFinite(pct)) pct = prevClose ? (price - prevClose) / prevClose * 100 : 0;
+      var ts = parseInt(row.f124, 10);
+      out[row.f12] = {
+        price: price,
+        prevClose: prevClose,
+        change: change,
+        pct: pct,
+        high: parseFloat(row.f15),
+        low: parseFloat(row.f16),
+        ageMs: ts ? (Date.now() - ts * 1000) : null
+      };
+    }
+    return out;
+  }
+
+  /* JSONP：跨域拉取东方财富行情（script 标签不受 CORS 限制） */
+  var jsonpSeq = 0;
+  function jsonp(url, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var cb = '__em_cb_' + (++jsonpSeq) + '_' + Date.now();
+      var script = document.createElement('script');
+      var done = false;
+      var timer = null;
+      function cleanup() {
+        try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+        if (script.parentNode) script.parentNode.removeChild(script);
+        if (timer) clearTimeout(timer);
+      }
+      window[cb] = function (data) {
+        if (done) return;
+        done = true;
+        cleanup();
+        resolve(data);
+      };
+      timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        cleanup();
+        reject(new Error('timeout'));
+      }, timeoutMs || 9000);
+      script.onerror = function () {
+        if (done) return;
+        done = true;
+        cleanup();
+        reject(new Error('script error'));
+      };
+      script.src = url + '&cb=' + cb;
+      document.head.appendChild(script);
+    });
+  }
+
+  function fetchTx() {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 9000);
+    return fetch(TX_API + '&_=' + Date.now(), {
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.arrayBuffer();
+    }).then(function (buf) {
+      clearTimeout(timer);
+      var q = parseTx(decodeGBK(buf));
+      if (!Object.keys(q).length) throw new Error('empty');
+      return q;
+    }, function (err) {
+      clearTimeout(timer);
+      throw err;
+    });
+  }
+
+  function fetchEm() {
+    return jsonp(EM_API, 9000).then(function (data) {
+      var q = parseEm(data);
+      if (!Object.keys(q).length) throw new Error('empty');
+      return q;
+    });
+  }
+
+  function tileHtml(sec, it, idx, quotes) {
+    var cls = 'tile' + (sec.id === 'us' && idx === 2 ? ' wide' : '');
+    var q = quotes[it.key];
+    var head = '<div class="t-name"><span class="t-cn">' + it.name + '</span><span class="t-code">' + it.code + '</span></div>';
+    if (!q) {
+      return '<div class="' + cls + ' na">' + head
+        + '<div class="t-price">--</div><div class="t-delta">暂无数据</div></div>';
+    }
+    var dir = q.change > 0 ? 'up' : (q.change < 0 ? 'down' : 'flat');
+    var arrow = q.change > 0 ? '▲' : (q.change < 0 ? '▼' : '—');
+    var sign = q.change > 0 ? '+' : '';
+    var pct = isFinite(q.pct) ? q.pct.toFixed(2) : '0.00';
+    return '<div class="' + cls + ' ' + dir + '">' + head
+      + '<div class="t-price">' + fmt(q.price) + '</div>'
+      + '<div class="t-delta"><span class="arrow">' + arrow + '</span>'
+      + '<span>' + sign + fmt(q.change) + '</span>'
+      + '<span class="pct">' + sign + pct + '%</span></div></div>';
+  }
+
   function render() {
-    var html = INDICES.map(function (it) {
-      var q = state.quotes[it.key];
-      if (!q) return '';
-      var cls = q.change > 0 ? 'up' : (q.change < 0 ? 'down' : 'flat');
-      var arrow = q.change > 0 ? '▲' : (q.change < 0 ? '▼' : '—');
-      var sign = q.change > 0 ? '+' : '';
-      return '<div class="card ' + cls + '">'
-        + '<div class="card-head">'
-        + '<div class="card-name"><b>' + it.name + '</b><span>' + it.en + '</span></div>'
-        + '<span class="card-flag">' + it.code + '</span>'
-        + '</div>'
-        + '<div class="card-price">' + fmt(q.price) + '</div>'
-        + '<div class="card-delta"><span class="arrow">' + arrow + '</span>'
-        + '<span>' + sign + fmt(q.change) + '</span>'
-        + '<span class="pct">' + sign + (isFinite(q.pct) ? q.pct.toFixed(2) : '0.00') + '%</span></div>'
-        + '<div class="card-range">'
-        + '<span>最高 <b>' + fmt(q.high) + '</b></span>'
-        + '<span>最低 <b>' + fmt(q.low) + '</b></span>'
-        + '<span>昨收 <b>' + fmt(q.prevClose) + '</b></span>'
-        + '</div></div>';
+    var quotes = mergedQuotes();
+    var html = SECTIONS.map(function (sec) {
+      var st = marketStatus(sec, quotes);
+      var tiles = sec.items.map(function (it, i) { return tileHtml(sec, it, i, quotes); }).join('');
+      return '<section class="sec">'
+        + '<div class="sec-head"><span class="sec-title">' + sec.title + '</span>'
+        + '<span class="sec-status ' + st.cls + '">' + st.text + '</span></div>'
+        + '<div class="grid">' + tiles + '</div>'
+        + '</section>';
     }).join('');
-    if (html) $('cards').innerHTML = html;
+    $('sections').innerHTML = html;
 
-    var st = marketStatus();
-    var pill = $('market-status');
-    pill.textContent = st.text;
-    pill.className = 'pill ' + st.cls;
-
-    var info = '';
-    if (state.lastOk) info = '刷新 ' + hhmmss(state.lastOk);
-    if (state.quoteTime) info += (info ? ' · ' : '') + '美东 ' + state.quoteTime.slice(5, 16);
+    var info = state.lastOk ? '更新于 ' + hhmmss(state.lastOk) + ' · 每 30 秒自动刷新' : '加载中…';
     $('update-time').textContent = info;
   }
 
@@ -153,36 +321,28 @@
     if (state.loading) return;
     state.loading = true;
     $('btn-refresh').disabled = true;
-    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 9000);
-    fetch(API + '&_=' + Date.now(), {
-      cache: 'no-store',
-      signal: ctrl ? ctrl.signal : undefined
-    }).then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.arrayBuffer();
-    }).then(function (buf) {
-      var quotes = parseQuotes(decodeGBK(buf));
-      if (!Object.keys(quotes).length) throw new Error('empty');
-      state.quotes = quotes;
-      state.lastOk = new Date();
-      for (var i = 0; i < INDICES.length; i++) {
-        var q = quotes[INDICES[i].key];
-        if (q && q.time) { state.quoteTime = q.time; break; }
+
+    var pTx = fetchTx().then(function (q) { return { ok: true, q: q }; }, function (e) { return { ok: false, err: e }; });
+    var pEm = fetchEm().then(function (q) { return { ok: true, q: q }; }, function (e) { return { ok: false, err: e }; });
+
+    Promise.all([pTx, pEm]).then(function (res) {
+      var tx = res[0], em = res[1];
+      if (tx.ok) state.txQuotes = tx.q;
+      if (em.ok) state.emQuotes = em.q;
+      if (tx.ok || em.ok) state.lastOk = new Date();
+
+      var failed = [];
+      if (!tx.ok) failed.push('美股/中国');
+      if (!em.ok) failed.push('日本·韩国');
+      if (failed.length) {
+        var msg = failed.join('、') + ' 行情更新失败，请检查网络后点右上角「刷新」重试';
+        if (state.lastOk) msg += '（当前显示的是 ' + hhmmss(state.lastOk) + ' 的数据）';
+        showError(msg);
+      } else {
+        showError('');
       }
-      showError('');
       render();
-    }).catch(function (err) {
-      var msg = '行情更新失败，请检查网络后点右上角「刷新」重试';
-      if (state.lastOk) msg += '（当前显示的是 ' + hhmmss(state.lastOk) + ' 的数据）';
-      showError(msg);
-      render();
-      if (!state.lastOk) {
-        $('market-status').textContent = '连接失败';
-        $('market-status').className = 'pill';
-      }
     }).then(function () {
-      clearTimeout(timer);
       state.loading = false;
       $('btn-refresh').disabled = false;
     });
