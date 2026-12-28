@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="美股指数">
+  <meta name="description" content="美股三大指数实时行情：道琼斯、纳斯达克、标普500，每 30 秒自动刷新，可添加到桌面离线使用。">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <title>美股三大指数</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="title-wrap">
+      <h1>美股三大指数</h1>
+      <div class="sub">
+        <span id="market-status" class="pill">加载中</span>
+        <span id="update-time" class="update-time"></span>
+      </div>
+    </div>
+    <button type="button" id="btn-refresh" class="refresh-btn" aria-label="立即刷新">刷新</button>
+  </header>
+
+  <main class="content">
+    <div id="error-bar" class="error-bar hidden"></div>
+    <div id="cards" class="cards">
+      <div class="card skeleton"></div>
+      <div class="card skeleton"></div>
+      <div class="card skeleton"></div>
+    </div>
+    <p class="note">数据来源：腾讯行情（美股指数报价为美东时间）<br>交易时段每 30 秒自动刷新 · 红涨绿跌 · 美股节假日以行情为准</p>
+    <p class="version" id="app-version"></p>
+  </main>
+</div>
+
+<script src="./app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      var hadController = !!navigator.serviceWorker.controller;
+      var reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!hadController || reloading) return;
+        reloading = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        reg.update().catch(function () {});
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') reg.update().catch(function () {});
+        });
+      }).catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>
