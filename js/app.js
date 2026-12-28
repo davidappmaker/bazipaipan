@@ -3,8 +3,8 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v35';
-  var APP_DATE = '2026-12-26';
+  var APP_VERSION = 'v36';
+  var APP_DATE = '2026-12-28';
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -498,7 +498,8 @@
     tickVibration();
   }
 
-  function showView(name) {
+  // 视图切换只改 DOM，不碰浏览器历史
+  function setView(name) {
     ['input', 'result', 'cases'].forEach(function (v) {
       $('view-' + v).classList.toggle('active', v === name);
     });
@@ -507,30 +508,109 @@
     if (pages.length) pages[0].scrollTop = 0;
   }
 
-  // 返回上一页：按当前视图决定去向，供返回按钮与边缘右滑手势共用
-  function goBack() {
-    var active = document.querySelector('.view.active');
-    if (!active) return false;
-    if (active.id === 'view-input') {
-      showView('cases');
-    } else if (active.id === 'view-result') {
-      if (state.resultOrigin === 'cases') {
-        showView('cases');
-      } else {
-        // 从输入页排盘进入结果页：返回后仍保留刚输入的日期时间，
-        // 但必须清掉关联 ID，否则下次排盘会覆盖刚保存的命例
+  function activeViewName() {
+    var a = document.querySelector('.view.active');
+    return a ? a.id.replace('view-', '') : 'input';
+  }
+
+  // 视图栈：与浏览器历史一一对应，安卓系统返回手势/返回键会触发 popstate 在应用内后退，而不是直接退出
+  var navStack = ['input'];
+
+  // 前进式切换视图：入栈并压入一条浏览器历史
+  function showView(name) {
+    setView(name);
+    if (navStack[navStack.length - 1] !== name) {
+      navStack.push(name);
+      try {
+        history.pushState({ baziIdx: navStack.length - 1, baziView: name }, '');
+      } catch (e) {}
+    }
+  }
+
+  // 后退到某个视图时恢复页面状态
+  function applyBackEffects(from, to) {
+    if (to === 'result') {
+      // 例如从结果页点“排盘界面”后再返回：结果已清空时按当前输入重算一份（不自动保存）
+      if (!state.currentResult) {
+        try {
+          state.currentResult = Bazi.compute(currentInput());
+          state.resultOrigin = 'input';
+          renderResult(state.currentResult);
+        } catch (e) {}
+      }
+    } else if (to === 'input') {
+      if (from === 'cases') {
+        // 从命例页回到主界面：清空上一次的姓名与备注，时间恢复默认农历
+        resetForNewCase();
+      } else if (from === 'result') {
+        // 从结果页返回输入页：保留刚输入的日期时间，但清掉关联 ID，避免下次排盘覆盖刚保存的命例
         state.currentCaseId = null;
         state.currentResult = null;
         syncInputUI();
-        showView('input');
       }
-    } else if (active.id === 'view-cases') {
-      resetForNewCase();
-      showView('input');
-    } else {
-      return false;
     }
-    return true;
+  }
+
+  // 浏览器返回（含安卓左边缘右滑 / 返回键）
+  function navState(idx, view) {
+    var st = { baziIdx: idx, baziView: view };
+    // 根视图（输入页）所在的当前记录打上 guard 标记，作为“不直接退出”的兜底
+    if (idx === 0 && view === 'input') st.guard = true;
+    return st;
+  }
+
+  window.addEventListener('popstate', function (e) {
+    // 弹层打开时：系统返回只关闭弹层，不离开当前页面
+    var openModal = document.querySelector('.modal:not(.hidden)');
+    if (openModal) {
+      openModal.classList.add('hidden');
+      var curIdx = navStack.length - 1;
+      try { history.pushState(navState(curIdx, navStack[curIdx]), ''); } catch (err) {}
+      return;
+    }
+    var st = e.state || {};
+    var idx = typeof st.baziIdx === 'number' ? st.baziIdx : -1;
+    var from = activeViewName();
+    if (idx < 0) {
+      // 没有标记的记录：保持当前页，补回状态，避免直接退出
+      var keepIdx = navStack.length - 1;
+      try { history.pushState(navState(keepIdx, navStack[keepIdx]), ''); } catch (err) {}
+      return;
+    }
+    var to = st.baziView || navStack[idx] || 'input';
+    // 已停在根页面（输入页）且历史已到最底：系统返回不退出，按“返回按钮”的规则进入命例页
+    if (idx === 0 && navStack.length === 1 && !st.guard && from === 'input' && to === 'input') {
+      showView('cases');
+      return;
+    }
+    if (idx >= navStack.length) {
+      navStack.push(to);
+    } else {
+      navStack.length = idx + 1;
+      navStack[idx] = to;
+    }
+    if (to === from) return;
+    applyBackEffects(from, to);
+    setView(to);
+    // 回到最底层的根记录后补回 guard 哨兵，保证下一次返回仍由应用接管
+    if (idx === 0 && !st.guard && navStack.length === 1) {
+      try { history.pushState(navState(0, 'input'), ''); } catch (err) {}
+    }
+  });
+
+  // 返回上一页：按当前视图决定去向，供返回按钮、边缘右滑手势与系统返回共用
+  function goBack() {
+    if (navStack.length > 1) {
+      history.back(); // 由 popstate 统一处理，确保视图栈与浏览器历史同步
+      return true;
+    }
+    var active = document.querySelector('.view.active');
+    if (active && active.id === 'view-input') {
+      // 已在根页面时，输入页的返回按钮进入命例页
+      showView('cases');
+      return true;
+    }
+    return false;
   }
 
   /* ---------- 输入页 ---------- */
@@ -1507,6 +1587,11 @@
   /* ---------- 启动 ---------- */
   var versionEl = $('app-version');
   if (versionEl) versionEl.textContent = '八字排盘 · 版本 ' + APP_VERSION + ' · 修改日期 ' + APP_DATE;
+  // 根历史记录 + 一条 guard 哨兵：安卓系统返回手势/返回键先在应用内生效，不会直接退出
+  try {
+    history.replaceState({ baziIdx: 0, baziView: 'input' }, '');
+    history.pushState(navState(0, 'input'), '');
+  } catch (e) {}
   syncInputUI();
   bind();
   syncFeedbackUI();
