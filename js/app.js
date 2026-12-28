@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v38';
+  var APP_VERSION = 'v39';
   var APP_DATE = '2026-12-28';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -838,26 +838,22 @@
 
   function renderWuxing(list) {
     if (!list || !list.length) return '';
-    var items = list.filter(function (w) { return w.count > 0; });
-    if (!items.length) return '';
     var clsMap = { '金': 'wx-jin', '木': 'wx-mu', '水': 'wx-shui', '火': 'wx-huo', '土': 'wx-tu' };
     return '<div class="wuxing-row">'
       + '<span class="wuxing-label">五行</span>'
       + '<span class="wuxing-items">'
-      + items.map(function (w) {
-        return '<span class="wuxing-item ' + (clsMap[w.name] || '') + '">' + esc(w.name) + '<b>' + cnNumber(w.count) + '</b></span>';
+      + list.map(function (w) {
+        var missing = !w.count;
+        return '<span class="wuxing-item ' + (clsMap[w.name] || '') + (missing ? ' wx-none' : '') + '">'
+          + esc(w.name) + '<b>' + (missing ? '缺' : cnNumber(w.count)) + '</b></span>';
       }).join('')
       + '</span></div>';
   }
 
-  /* ---------- 太岁（可切换年份） ---------- */
+  /* ---------- 太岁（可切换年份：前一年 / 当年 / 后一年） ---------- */
   function taisuiYearRange(r) {
     var cur = new Date().getFullYear();
-    var birth = parseInt(String((r && r.input && r.input.date) || '').slice(0, 4), 10);
-    if (isNaN(birth) || birth < 1900) birth = cur;
-    var start = Math.min(birth, cur - 10);
-    var end = Math.max(cur, birth) + 20;
-    return { start: start, end: end, cur: cur };
+    return { start: cur - 1, end: cur + 1, cur: cur };
   }
 
   function taisuiYearOf(r) {
@@ -874,7 +870,7 @@
     var info = Bazi.taiSuiForYear(r.minggong.ganzhi, year);
     if (!info) return '';
     var opts = [];
-    for (var y = range.end; y >= range.start; y--) {
+    for (var y = range.start; y <= range.end; y++) {
       var gz = Bazi.ganzhiOfYear(y);
       opts.push('<option value="' + y + '"' + (y === year ? ' selected' : '') + '>' + y + ' ' + gz + '年</option>');
     }

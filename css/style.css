@@ -493,6 +493,8 @@ html, body {
 .wuxing-item.wx-shui { color: #1565c0; }
 .wuxing-item.wx-huo { color: #c62828; }
 .wuxing-item.wx-tu { color: #8a5a2b; }
+.wuxing-item.wx-none { color: #a8a8ad; }
+.wuxing-item.wx-none b { font-weight: 500; color: #a8a8ad; }
 
 .result-remark {
   margin: 20px 0 8px;
