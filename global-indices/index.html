@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="全球股指">
+  <meta name="description" content="全球主要股指实时行情：道琼斯、纳斯达克、标普500、日经225、韩国KOSPI、上证指数、深证成指、创业板指、沪深300、科创50、恒生指数，支持分时图与K线图。">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <title>全球股指</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <!-- ============ 首页：平铺卡片 ============ -->
+  <div id="view-home">
+    <header class="topbar">
+      <div class="title-wrap">
+        <h1>全球股指</h1>
+        <div class="sub">
+          <span id="update-time" class="update-time">加载中…</span>
+        </div>
+      </div>
+      <button type="button" id="btn-refresh" class="refresh-btn" aria-label="立即刷新">刷新</button>
+    </header>
+
+    <main class="content">
+      <div id="error-bar" class="error-bar hidden"></div>
+      <div id="sections">
+        <section class="sec">
+          <div class="grid">
+            <div class="tile skeleton"></div>
+            <div class="tile skeleton"></div>
+            <div class="tile skeleton"></div>
+            <div class="tile skeleton"></div>
+          </div>
+        </section>
+      </div>
+      <p class="note">点击卡片查看分时图与 K 线图<br>仅在开盘时段每 30 秒自动刷新，休市不刷新 · 红涨绿跌</p>
+      <p class="version" id="app-version"></p>
+    </main>
+  </div>
+
+  <!-- ============ 详情页：分时 / K 线 ============ -->
+  <div id="view-detail" aria-hidden="true">
+    <header class="topbar detail-bar">
+      <button type="button" id="btn-detail-back" class="back-btn">‹ 返回</button>
+      <div class="detail-title"><b id="detail-name">--</b><span id="detail-code"></span></div>
+      <button type="button" id="btn-detail-refresh" class="refresh-btn">刷新</button>
+    </header>
+
+    <main class="detail-content">
+      <div class="detail-quote">
+        <div class="dq-price" id="dq-price">--</div>
+        <div class="dq-delta" id="dq-delta"></div>
+        <div class="dq-meta" id="dq-meta"></div>
+      </div>
+
+      <div class="chart-tabs" id="chart-tabs" role="tablist">
+        <button type="button" data-tab="minute" class="active">分时</button>
+        <button type="button" data-tab="day">日K</button>
+        <button type="button" data-tab="week">周K</button>
+        <button type="button" data-tab="month">月K</button>
+      </div>
+
+      <div class="chart-box">
+        <canvas id="chart-canvas"></canvas>
+        <div id="chart-msg" class="chart-msg hidden"></div>
+        <div id="chart-loading" class="chart-loading hidden">加载中…</div>
+      </div>
+      <div class="chart-legend" id="chart-legend"></div>
+      <p class="note" id="detail-note">分时数据来自腾讯/东方财富，盘中每 30 秒随行情自动刷新</p>
+    </main>
+  </div>
+</div>
+
+<script src="./app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      var hadController = !!navigator.serviceWorker.controller;
+      var reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!hadController || reloading) return;
+        reloading = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        reg.update().catch(function () {});
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') reg.update().catch(function () {});
+        });
+      }).catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
-/* 美股三大指数 PWA 离线缓存 */
-var CACHE_NAME = 'us-indices-v3';
+/* 全球股指 PWA 离线缓存 */
+var CACHE_NAME = 'global-indices-v1';
 var APP_SHELL = [
   './',
   './index.html',
@@ -31,8 +31,9 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys()
       .then(function (keys) {
-        return Promise.all(keys.filter(function (k) { return k.indexOf('us-indices-') === 0 && k !== CACHE_NAME; })
-          .map(function (k) { return caches.delete(k); }));
+        return Promise.all(keys.filter(function (k) {
+          return k.indexOf('global-indices-') === 0 && k !== CACHE_NAME;
+        }).map(function (k) { return caches.delete(k); }));
       })
       .then(function () { return self.clients.claim(); })
   );
@@ -41,10 +42,9 @@ self.addEventListener('activate', function (event) {
 self.addEventListener('fetch', function (event) {
   var req = event.request;
   if (req.method !== 'GET') return;
-  // 只接管本站页面资源，行情接口（跨域）直接走网络
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.indexOf('/us/') === -1) return;
+  if (url.pathname.indexOf('/global-indices/') === -1) return;
 
   if (req.mode === 'navigate') {
     event.respondWith(

@@ -2,67 +2,38 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#ffffff">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="全球指数">
-  <meta name="description" content="美国、日本、韩国、中国主要指数实时行情：道琼斯、纳斯达克、标普500、日经225、韩国KOSPI、上证指数、深证成指、创业板指、沪深300、科创50、恒生指数，每 30 秒自动刷新。">
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="icon" type="image/png" href="./icon-192.png">
-  <title>全球主要指数</title>
-  <link rel="stylesheet" href="./style.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="refresh" content="0; url=../global-indices/">
+  <title>全球股指 - 已迁移</title>
+  <style>
+    body { margin: 0; padding: 60px 24px; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; text-align: center; color: #333; background: #f5f5f7; }
+    a { color: #0a7aff; }
+  </style>
 </head>
 <body>
-<div id="app">
-  <header class="topbar">
-    <div class="title-wrap">
-      <h1>全球主要指数</h1>
-      <div class="sub">
-        <span id="update-time" class="update-time">加载中…</span>
-      </div>
-    </div>
-    <button type="button" id="btn-refresh" class="refresh-btn" aria-label="立即刷新">刷新</button>
-  </header>
-
-  <main class="content">
-    <div id="error-bar" class="error-bar hidden"></div>
-    <div id="sections">
-      <section class="sec">
-        <div class="grid">
-          <div class="tile skeleton"></div>
-          <div class="tile skeleton"></div>
-          <div class="tile skeleton"></div>
-          <div class="tile skeleton"></div>
-        </div>
-      </section>
-    </div>
-    <p class="note">数据来源：腾讯行情（美股、港股、A股）、东方财富（日经、韩国）<br>仅在开盘时段每 30 秒自动刷新，休市不刷新 · 可随时点「刷新」· 红涨绿跌</p>
-    <p class="version" id="app-version"></p>
-  </main>
-</div>
-
-<script src="./app.js"></script>
-<script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
-      var hadController = !!navigator.serviceWorker.controller;
-      var reloading = false;
-      navigator.serviceWorker.addEventListener('controllerchange', function () {
-        if (!hadController || reloading) return;
-        reloading = true;
-        window.location.reload();
-      });
-      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
-        reg.update().catch(function () {});
-        document.addEventListener('visibilitychange', function () {
-          if (document.visibilityState === 'visible') reg.update().catch(function () {});
-        });
-      }).catch(function () {});
-    });
-  }
-</script>
+  <p>页面已迁移到「全球股指」，正在跳转…</p>
+  <p><a href="../global-indices/">如果没有自动跳转，请点这里</a></p>
+  <script>
+    // 清理旧版 /us/ 的 Service Worker 与缓存，再跳到新地址
+    (function () {
+      var target = '../global-indices/';
+      function go() { window.location.replace(target); }
+      if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          return Promise.all(regs.map(function (r) { return r.unregister(); }));
+        }).then(function () {
+          if (window.caches && caches.keys) {
+            return caches.keys().then(function (keys) {
+              return Promise.all(keys.filter(function (k) { return k.indexOf('us-indices-') === 0; })
+                .map(function (k) { return caches.delete(k); }));
+            });
+          }
+        }).then(go, go);
+        setTimeout(go, 1200);
+      } else {
+        go();
+      }
+    })();
+  </script>
 </body>
 </html>
