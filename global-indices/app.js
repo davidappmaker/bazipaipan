@@ -8,9 +8,10 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = 'v1';
+  var APP_VERSION = 'v2';
   var APP_DATE = '2026-12-29';
   var REFRESH_MS = 30000;
+  var MODE_KEY = 'gi_mode';
 
   var TX_API = 'https://qt.gtimg.cn/q=usDJI,usIXIC,usINX,sh000001,sz399001,sz399006,sh000300,sh000688,hkHSI';
   var EM_API = 'https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&secids=100.N225,100.KS11&fields=f2,f3,f4,f12,f13,f14,f15,f16,f18,f124';
@@ -57,12 +58,25 @@
   var state = {
     txQuotes: {},
     emQuotes: {},
+    minuteMap: {},     // 首页分时图模式用：各指数当日分时
+    mode: 'num',       // num=数字  chart=分时图（一键切换）
     loading: false,
     timer: null,
     lastOk: null,
     polling: false,
     nextOpenMs: null
   };
+
+  function loadMode() {
+    try {
+      var m = localStorage.getItem(MODE_KEY);
+      return m === 'chart' ? 'chart' : 'num';
+    } catch (e) { return 'num'; }
+  }
+  function saveMode(m) {
+    try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
+  }
+  state.mode = loadMode();
 
   var detail = {
     key: null,
@@ -451,7 +465,42 @@
   }
 
   /* ---------- 首页渲染 ---------- */
+  function deltaHtml(change, pct, small) {
+    var arrow = change > 0 ? '▲' : (change < 0 ? '▼' : '—');
+    var sign = change > 0 ? '+' : '';
+    return '<span class="arrow">' + arrow + '</span>'
+      + '<span>' + sign + fmt(change) + '</span>'
+      + '<span class="pct">' + sign + (isFinite(pct) ? pct.toFixed(2) : '0.00') + '%</span>';
+  }
+
+  function sparkTileHtml(sec, key, idx, quotes) {
+    var it = INDEX_MAP[key];
+    var cls = 'tile spark' + (sec.id === 'us' && idx === 2 ? ' wide' : '');
+    var m = state.minuteMap[key];
+    var q = quotes[key];
+    var price = null, prev = null, change = 0, pct = 0;
+    if (q) {
+      price = q.price; prev = q.prevClose; change = q.change; pct = q.pct;
+    } else if (m && m.points && m.points.length) {
+      var pts = m.points;
+      price = pts[pts.length - 1].price;
+      prev = m.prevClose;
+      change = price - prev;
+      pct = prev ? change / prev * 100 : 0;
+    }
+    var head = '<div class="t-name"><span class="t-cn">' + it.name + '</span><span class="t-code">' + it.code + '</span></div>';
+    var chart = '<div class="t-spark-wrap"><canvas class="t-spark" data-key="' + key + '"></canvas></div>';
+    if (price == null) {
+      return '<div class="' + cls + ' na" data-key="' + key + '">' + head + chart
+        + '<div class="t-delta">暂无数据</div></div>';
+    }
+    var dir = change > 0 ? 'up' : (change < 0 ? 'down' : 'flat');
+    return '<div class="' + cls + ' ' + dir + '" data-key="' + key + '">' + head + chart
+      + '<div class="t-delta">' + deltaHtml(change, pct) + '</div></div>';
+  }
+
   function tileHtml(sec, key, idx, quotes) {
+    if (state.mode === 'chart') return sparkTileHtml(sec, key, idx, quotes);
     var it = INDEX_MAP[key];
     var cls = 'tile' + (sec.id === 'us' && idx === 2 ? ' wide' : '');
     var q = quotes[key];
@@ -461,14 +510,121 @@
         + '<div class="t-price">--</div><div class="t-delta">暂无数据</div></div>';
     }
     var dir = q.change > 0 ? 'up' : (q.change < 0 ? 'down' : 'flat');
-    var arrow = q.change > 0 ? '▲' : (q.change < 0 ? '▼' : '—');
-    var sign = q.change > 0 ? '+' : '';
-    var pct = isFinite(q.pct) ? q.pct.toFixed(2) : '0.00';
     return '<div class="' + cls + ' ' + dir + '" data-key="' + key + '">' + head
       + '<div class="t-price">' + fmt(q.price) + '</div>'
-      + '<div class="t-delta"><span class="arrow">' + arrow + '</span>'
-      + '<span>' + sign + fmt(q.change) + '</span>'
-      + '<span class="pct">' + sign + pct + '%</span></div></div>';
+      + '<div class="t-delta">' + deltaHtml(q.change, q.pct) + '</div></div>';
+  }
+
+  /* 首页小分时图 */
+  function drawSpark(canvas, d) {
+    var wrap = canvas.parentNode;
+    var w = Math.max(40, wrap.clientWidth);
+    var h = Math.max(24, wrap.clientHeight);
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (!d || !d.points || !d.points.length) {
+      ctx.strokeStyle = '#e4e4e8';
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(2, h / 2);
+      ctx.lineTo(w - 2, h / 2);
+      ctx.stroke();
+      return;
+    }
+    var pts = d.points, n = pts.length, prev = d.prevClose;
+    var min = prev, max = prev, i;
+    for (i = 0; i < n; i++) {
+      if (pts[i].price < min) min = pts[i].price;
+      if (pts[i].price > max) max = pts[i].price;
+    }
+    var span = max - min;
+    if (span <= 0) span = Math.abs(max) * 0.01 || 1;
+    min -= span * 0.08;
+    max += span * 0.08;
+    var padX = 2, padY = 4;
+    var pw = w - padX * 2, ph = h - padY * 2;
+    function X(k) { return padX + (n <= 1 ? pw / 2 : pw * k / (n - 1)); }
+    function Y(v) { return padY + (max - v) / (max - min) * ph; }
+
+    // 昨收基准线
+    var py = Math.round(Y(prev)) + 0.5;
+    ctx.strokeStyle = 'rgba(0,0,0,.10)';
+    ctx.setLineDash([2, 2]);
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padX, py); ctx.lineTo(w - padX, py); ctx.stroke();
+    ctx.setLineDash([]);
+
+    var up = pts[n - 1].price >= prev;
+    var col = up ? '#d32f2f' : '#1b8a3a';
+
+    // 面积
+    ctx.beginPath();
+    ctx.moveTo(X(0), Y(pts[0].price));
+    for (i = 1; i < n; i++) ctx.lineTo(X(i), Y(pts[i].price));
+    ctx.lineTo(X(n - 1), padY + ph);
+    ctx.lineTo(X(0), padY + ph);
+    ctx.closePath();
+    var g = ctx.createLinearGradient(0, padY, 0, padY + ph);
+    g.addColorStop(0, up ? 'rgba(211,47,47,.22)' : 'rgba(27,138,58,.22)');
+    g.addColorStop(1, up ? 'rgba(211,47,47,.02)' : 'rgba(27,138,58,.02)');
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    // 价格线
+    ctx.beginPath();
+    ctx.moveTo(X(0), Y(pts[0].price));
+    for (i = 1; i < n; i++) ctx.lineTo(X(i), Y(pts[i].price));
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.3;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // 最新点
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(X(n - 1), Y(pts[n - 1].price), 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawSparks() {
+    if (state.mode !== 'chart') return;
+    var list = document.querySelectorAll('#sections canvas.t-spark');
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      drawSpark(c, state.minuteMap[c.dataset.key]);
+    }
+  }
+
+  function fetchAllMinutes() {
+    var keys = Object.keys(INDEX_MAP);
+    return Promise.all(keys.map(function (key) {
+      var idx = INDEX_MAP[key];
+      var p = idx.minSrc === 'em' ? fetchEmMinute(idx) : fetchTxMinute(idx);
+      return p.then(function (d) { state.minuteMap[key] = d; }, function () { /* 保留旧数据 */ });
+    })).then(function () { drawSparks(); });
+  }
+
+  function setMode(mode) {
+    mode = mode === 'chart' ? 'chart' : 'num';
+    if (state.mode === mode) return;
+    state.mode = mode;
+    saveMode(mode);
+    syncModeButtons();
+    render();
+    if (mode === 'chart') fetchAllMinutes();
+  }
+
+  function syncModeButtons() {
+    document.querySelectorAll('#mode-switch button').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.mode === state.mode);
+    });
   }
 
   function fmtWake(ms) {
@@ -487,7 +643,7 @@
     if (!el) return;
     var info = state.lastOk ? '更新于 ' + hhmmss(state.lastOk) : '加载中…';
     if (state.polling) {
-      info += ' · 盘中每 30 秒自动刷新';
+      info += ' · 盘中每 30 秒刷新';
     } else if (state.nextOpenMs) {
       info += ' · 休市不刷新，下次开盘 ' + fmtWake(state.nextOpenMs) + ' 自动更新';
     } else if (state.lastOk) {
@@ -508,6 +664,7 @@
         + '</section>';
     }).join('');
     $('sections').innerHTML = html;
+    if (state.mode === 'chart') drawSparks();
     updateTimeText();
   }
 
@@ -576,6 +733,7 @@
         updateDetailQuote();
         loadDetail();
       }
+      if (state.mode === 'chart') return fetchAllMinutes();
     }).then(function () {
       state.loading = false;
       $('btn-refresh').disabled = false;
@@ -1066,6 +1224,11 @@
     load();
   });
 
+  $('mode-switch').addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('button[data-mode]') : null;
+    if (btn) setMode(btn.dataset.mode);
+  });
+
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       stopTimer();
@@ -1078,6 +1241,7 @@
   });
 
   window.addEventListener('resize', function () {
+    if (state.mode === 'chart') drawSparks();
     if (!detail.key) return;
     if (detail.tab === 'minute') { if (detail.minute) drawMinute(); }
     else if (detail.kline[detail.tab]) drawKline(detail.tab, detail.kline[detail.tab]);
@@ -1088,5 +1252,6 @@
 
   try { history.replaceState({ giHome: true }, ''); } catch (e) {}
 
+  syncModeButtons();
   load();
 })();

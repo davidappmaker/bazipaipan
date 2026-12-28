@@ -55,7 +55,7 @@ html, body {
   -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid #e4e4e7;
 }
-.title-wrap { min-width: 0; }
+.title-wrap { min-width: 0; flex: 1 1 auto; overflow: hidden; }
 .topbar h1 {
   margin: 0;
   font-size: 20px;
@@ -71,7 +71,7 @@ html, body {
   font-size: 12px;
   color: var(--muted);
 }
-.update-time { white-space: nowrap; }
+.update-time { white-space: normal; line-height: 1.35; }
 
 .refresh-btn {
   flex: 0 0 auto;
@@ -88,6 +88,37 @@ html, body {
 }
 .refresh-btn:active { background: #dce9ff; }
 .refresh-btn:disabled { opacity: .5; cursor: default; }
+
+.head-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mode-switch {
+  display: flex;
+  background: #ececef;
+  border-radius: 17px;
+  padding: 2px;
+}
+.mode-switch button {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  color: #666;
+  padding: 0 10px;
+  height: 30px;
+  border-radius: 15px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mode-switch button.active {
+  background: #fff;
+  color: #111;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0,0,0,.14);
+}
 
 .content {
   padding: 14px 14px calc(20px + env(safe-area-inset-bottom));
@@ -232,6 +263,21 @@ html, body {
 .tile.na { cursor: default; }
 .tile.na .t-price { color: #bbb; font-size: 18px; }
 .tile.na .t-delta { color: #bbb; }
+
+/* 分时图模式的小卡片 */
+.t-spark-wrap {
+  height: 46px;
+  margin: 5px 0 3px;
+}
+.tile.wide .t-spark-wrap { height: 54px; }
+.t-spark {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tile.spark .t-delta { font-size: 12px; gap: 5px; }
+.tile.spark .t-delta .pct { font-size: 11.5px; }
+.tile.spark.na .t-spark-wrap { opacity: .6; }
 
 /* ---------- 详情页（覆盖层） ---------- */
 #view-detail {

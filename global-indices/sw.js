@@ -1,5 +1,5 @@
 /* 全球股指 PWA 离线缓存 */
-var CACHE_NAME = 'global-indices-v1';
+var CACHE_NAME = 'global-indices-v2';
 var APP_SHELL = [
   './',
   './index.html',
