@@ -404,6 +404,24 @@ html, body {
 .palace-row b { color: var(--gan-color); font-size: 16px; }
 .palace-row em { color: var(--nayin-color); font-style: normal; font-size: 12px; }
 
+/* ---------- 太岁（单行） ---------- */
+.taisui-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  background: #fffdf6;
+  border: 1px solid var(--card-border);
+  border-radius: 4px;
+  font-size: 15px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.taisui-label { color: #777; font-size: 14px; }
+.taisui-row b { color: var(--gan-color); font-size: 16px; font-weight: 600; }
+
 /* ---------- 五行数量（底部） ---------- */
 .wuxing-row {
   display: flex;

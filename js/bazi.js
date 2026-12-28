@@ -28,6 +28,41 @@
   };
   var WUXING_ORDER = ['金', '木', '水', '火', '土'];
 
+  // 太岁：从命宫地支逆数到当年流年地支（命宫起 1，逆数一格加 1），按数对应神煞
+  var TAI_SUI_MAP = [
+    '安太岁',      // 1
+    '忌高空、水边', // 2
+    '丧门太岁',    // 3
+    '无',          // 4
+    '五鬼太岁',    // 5
+    '死符太岁',    // 6
+    '岁破太岁',    // 7
+    '无',          // 8
+    '白虎太岁',    // 9
+    '无',          // 10
+    '天狗太岁',    // 11
+    '忌看病人'     // 12
+  ];
+
+  function zhiIndex(zhi) {
+    return LunarUtil.ZHI.indexOf(zhi) - 1; // 子=0 ... 亥=11
+  }
+
+  function calcTaiSui(minggongGanzhi, liunianZhi) {
+    if (!minggongGanzhi || minggongGanzhi.length < 2 || !liunianZhi) return null;
+    var mgZhi = minggongGanzhi.charAt(1);
+    var mgIdx = zhiIndex(mgZhi);
+    var lnIdx = zhiIndex(liunianZhi);
+    if (mgIdx < 0 || lnIdx < 0) return null;
+    var num = ((mgIdx - lnIdx) % 12 + 12) % 12 + 1; // 1..12
+    return {
+      num: num,
+      name: TAI_SUI_MAP[num - 1],
+      minggongZhi: mgZhi,
+      liunianZhi: liunianZhi
+    };
+  }
+
   function countWuxing(pillars) {
     var counts = { '金': 0, '木': 0, '水': 0, '火': 0, '土': 0 };
     function addGan(g) {
@@ -279,6 +314,7 @@
         nayin: LunarUtil.NAYIN[minggong] || ''
       },
       liunian: liunian,
+      taisui: calcTaiSui(minggong, liunian.zhi),
       yun: {
         startText: '命主从' + yun.getStartYear() + '岁' + yun.getStartMonth() + '月' + yun.getStartDay() + '天开始行大运',
         jiaoText: '于每一交运年的' + startLunar.getMonthInChinese() + '月' + startLunar.getDayInChinese() + '日交运',
