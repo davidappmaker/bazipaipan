@@ -1,5 +1,5 @@
 /* 美股三大指数 PWA 离线缓存 */
-var CACHE_NAME = 'us-indices-v2';
+var CACHE_NAME = 'us-indices-v3';
 var APP_SHELL = [
   './',
   './index.html',

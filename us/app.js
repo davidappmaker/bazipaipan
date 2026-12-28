@@ -1,10 +1,12 @@
-/* 全球主要指数：美/日/韩/中，平铺卡片，每 30 秒自动刷新
+/* 全球主要指数：美/日/韩/中，平铺卡片
+ * 刷新策略：只有任一市场处于开盘时段（交易中）才每 30 秒自动刷新；休市时不自动刷新，
+ *           并预约到下一次开盘时刻自动唤醒刷新一次，再进入 30 秒轮询。
  * 数据来源：腾讯行情 qt.gtimg.cn（美股、港股、A股）+ 东方财富 push2（日经、韩国KOSPI，JSONP）
  */
 (function () {
   'use strict';
 
-  var APP_VERSION = 'v2';
+  var APP_VERSION = 'v3';
   var APP_DATE = '2026-12-29';
   var REFRESH_MS = 30000;
 
@@ -14,6 +16,7 @@
   var SECTIONS = [
     {
       id: 'us', title: '美国', tz: 'America/New_York',
+      intervals: [[570, 960]],                 // 9:30 - 16:00 美东
       items: [
         { key: 'usDJI', name: '道琼斯', code: 'DJI' },
         { key: 'usIXIC', name: '纳斯达克', code: 'IXIC' },
@@ -21,14 +24,16 @@
       ]
     },
     {
-      id: 'jpkr', title: '日本 · 韩国', tz: 'Asia/Tokyo',
+      id: 'jpkr', title: '日本 · 韩国', tz: 'Asia/Tokyo',   // 东京、首尔同为 UTC+9
+      intervals: [[540, 930]],                 // 9:00 - 15:30
       items: [
         { key: 'N225', name: '日经225', code: 'N225' },
         { key: 'KS11', name: '韩国KOSPI', code: 'KS11' }
       ]
     },
     {
-      id: 'cn', title: '中国', tz: 'Asia/Shanghai',
+      id: 'cn', title: '中国', tz: 'Asia/Shanghai',         // 上海、香港同为 UTC+8
+      intervals: [[570, 690], [780, 960]],     // 9:30-11:30 / 13:00-16:00
       items: [
         { key: 'sh000001', name: '上证指数', code: '000001' },
         { key: 'sz399001', name: '深证成指', code: '399001' },
@@ -48,7 +53,8 @@
     loading: false,
     timer: null,
     lastOk: null,
-    emFailed: false
+    polling: false,     // 当前是否处于盘中轮询
+    nextOpenMs: null    // 下一次开盘自动刷新的时间戳
   };
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
@@ -115,29 +121,28 @@
     return now.ms - quoteMs;
   }
 
-  function marketStatus(sec, quotes) {
-    var t = tzNow(sec.tz);
-    if (!t) return { text: '', cls: '' };
-    if (t.wd === 'Sat' || t.wd === 'Sun') return { text: '周末休市', cls: 'closed' };
+  function isWeekend(wd) { return wd === 'Sat' || wd === 'Sun'; }
 
-    var clock = 'closed';
+  /* 按时钟判断某市场所处阶段：open / pre / after / closed */
+  function clockOf(sec, t) {
+    if (!t || isWeekend(t.wd)) return 'closed';
     if (sec.id === 'us') {
-      if (t.mins >= 570 && t.mins < 960) clock = 'open';
-      else if (t.mins >= 240 && t.mins < 570) clock = 'pre';
-      else if (t.mins >= 960 && t.mins < 1200) clock = 'after';
-    } else if (sec.id === 'jpkr') {
-      // 东京/首尔同为 UTC+9：9:00 - 15:30
-      if (t.mins >= 540 && t.mins < 930) clock = 'open';
-    } else {
-      // A股 9:30-11:30 / 13:00-15:00，港股 9:30-12:00 / 13:00-16:00，合并按 9:30-11:30 / 13:00-16:00
-      if ((t.mins >= 570 && t.mins < 690) || (t.mins >= 780 && t.mins < 960)) clock = 'open';
+      if (t.mins >= 570 && t.mins < 960) return 'open';
+      if (t.mins >= 240 && t.mins < 570) return 'pre';
+      if (t.mins >= 960 && t.mins < 1200) return 'after';
+      return 'closed';
     }
+    for (var i = 0; i < sec.intervals.length; i++) {
+      if (t.mins >= sec.intervals[i][0] && t.mins < sec.intervals[i][1]) return 'open';
+    }
+    return 'closed';
+  }
 
-    if (clock === 'closed') return { text: '已收盘', cls: 'closed' };
-    if (clock === 'pre') return { text: '盘前', cls: 'pre' };
-    if (clock === 'after') return { text: '盘后', cls: 'after' };
-
-    // 交易时段内检查行情新鲜度：全部滞后超过 30 分钟视为休市（节假日）
+  /* 该市场当前是否真的在交易（按时钟开盘 + 行情新鲜度，节假日行情不更新则视为休市） */
+  function sectionActive(sec, quotes) {
+    var t = tzNow(sec.tz);
+    if (!t) return false;
+    if (clockOf(sec, t) !== 'open') return false;
     var hasAny = false;
     var fresh = false;
     sec.items.forEach(function (it) {
@@ -146,8 +151,47 @@
       hasAny = true;
       if (q.ageMs != null && q.ageMs < 30 * 60000) fresh = true;
     });
-    if (hasAny && !fresh) return { text: '休市', cls: 'closed' };
+    if (hasAny) return fresh;
+    return true; // 还没有数据时先按时钟判断
+  }
+
+  function marketStatus(sec, quotes) {
+    var t = tzNow(sec.tz);
+    if (!t) return { text: '', cls: '' };
+    if (isWeekend(t.wd)) return { text: '周末休市', cls: 'closed' };
+    var clock = clockOf(sec, t);
+    if (clock === 'closed') return { text: '已收盘', cls: 'closed' };
+    if (clock === 'pre') return { text: '盘前', cls: 'pre' };
+    if (clock === 'after') return { text: '盘后', cls: 'after' };
+    if (!sectionActive(sec, quotes)) return { text: '休市', cls: 'closed' };
     return { text: '交易中', cls: 'open' };
+  }
+
+  /* 某市场下一次开盘的挂钟时间（返回相对该市场当前挂钟的毫秒延迟） */
+  function msToNextOpen(sec) {
+    var t = tzNow(sec.tz);
+    if (!t) return null;
+    var wdIdx = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(t.wd); // 0=周日
+    var midnight = t.ms - t.mins * 60000;
+    for (var d = 0; d <= 8; d++) {
+      var wd = (wdIdx + d) % 7;
+      if (wd === 0 || wd === 6) continue;
+      var dayStart = midnight + d * 86400000;
+      for (var i = 0; i < sec.intervals.length; i++) {
+        var cand = dayStart + sec.intervals[i][0] * 60000;
+        if (cand > t.ms + 1000) return cand - t.ms;
+      }
+    }
+    return null;
+  }
+
+  function msToAnyOpen() {
+    var best = null;
+    SECTIONS.forEach(function (sec) {
+      var d = msToNextOpen(sec);
+      if (d != null && (best == null || d < best)) best = d;
+    });
+    return best;
   }
 
   function decodeGBK(buf) {
@@ -293,6 +337,31 @@
       + '<span class="pct">' + sign + pct + '%</span></div></div>';
   }
 
+  function fmtWake(ms) {
+    var d = new Date(ms);
+    var now = new Date();
+    var hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    var sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    if (sameDay) return hm;
+    var tmr = new Date(now.getTime() + 86400000);
+    if (d.getFullYear() === tmr.getFullYear() && d.getMonth() === tmr.getMonth() && d.getDate() === tmr.getDate()) return '明天 ' + hm;
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hm;
+  }
+
+  function updateTimeText() {
+    var el = $('update-time');
+    if (!el) return;
+    var info = state.lastOk ? '更新于 ' + hhmmss(state.lastOk) : '加载中…';
+    if (state.polling) {
+      info += ' · 盘中每 30 秒自动刷新';
+    } else if (state.nextOpenMs) {
+      info += ' · 休市不刷新，下次开盘 ' + fmtWake(state.nextOpenMs) + ' 自动更新';
+    } else if (state.lastOk) {
+      info += ' · 休市不自动刷新';
+    }
+    el.textContent = info;
+  }
+
   function render() {
     var quotes = mergedQuotes();
     var html = SECTIONS.map(function (sec) {
@@ -305,9 +374,7 @@
         + '</section>';
     }).join('');
     $('sections').innerHTML = html;
-
-    var info = state.lastOk ? '更新于 ' + hhmmss(state.lastOk) + ' · 每 30 秒自动刷新' : '加载中…';
-    $('update-time').textContent = info;
+    updateTimeText();
   }
 
   function showError(msg) {
@@ -317,10 +384,38 @@
     bar.classList.remove('hidden');
   }
 
+  function stopTimer() {
+    if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+  }
+
+  /* 安排下一次自动刷新：盘中 30 秒后刷新；休市不刷新，预约到下次开盘 */
+  function schedule() {
+    stopTimer();
+    if (document.hidden) return;
+    var quotes = mergedQuotes();
+    var active = SECTIONS.some(function (sec) { return sectionActive(sec, quotes); });
+    state.polling = active;
+    if (active) {
+      state.nextOpenMs = null;
+      state.timer = setTimeout(load, REFRESH_MS);
+    } else {
+      var delay = msToAnyOpen();
+      if (delay != null) {
+        delay = Math.max(1000, delay);
+        state.nextOpenMs = Date.now() + delay;
+        state.timer = setTimeout(load, delay);
+      } else {
+        state.nextOpenMs = null;
+      }
+    }
+    updateTimeText();
+  }
+
   function load() {
     if (state.loading) return;
     state.loading = true;
     $('btn-refresh').disabled = true;
+    stopTimer();
 
     var pTx = fetchTx().then(function (q) { return { ok: true, q: q }; }, function (e) { return { ok: false, err: e }; });
     var pEm = fetchEm().then(function (q) { return { ok: true, q: q }; }, function (e) { return { ok: false, err: e }; });
@@ -345,20 +440,12 @@
     }).then(function () {
       state.loading = false;
       $('btn-refresh').disabled = false;
+      schedule();
     });
-  }
-
-  function startTimer() {
-    stopTimer();
-    state.timer = setInterval(load, REFRESH_MS);
-  }
-  function stopTimer() {
-    if (state.timer) { clearInterval(state.timer); state.timer = null; }
   }
 
   $('btn-refresh').addEventListener('click', function () {
     load();
-    if (!document.hidden) startTimer();
   });
 
   document.addEventListener('visibilitychange', function () {
@@ -366,14 +453,14 @@
       stopTimer();
     } else {
       load();
-      startTimer();
     }
   });
-  window.addEventListener('online', load);
+  window.addEventListener('online', function () {
+    if (!document.hidden) load();
+  });
 
   var v = $('app-version');
   if (v) v.textContent = '版本 ' + APP_VERSION + ' · 修改日期 ' + APP_DATE;
 
   load();
-  startTimer();
 })();
