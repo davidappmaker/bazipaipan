@@ -420,6 +420,33 @@ html, body {
   white-space: nowrap;
 }
 .taisui-label { color: #777; font-size: 14px; }
+.taisui-paren { display: inline-flex; align-items: center; color: #777; font-size: 14px; }
+.taisui-select-wrap { position: relative; display: inline-flex; align-items: center; }
+.taisui-select {
+  appearance: none;
+  -webkit-appearance: none;
+  font-family: inherit;
+  font-size: 14px;
+  color: #444;
+  background: #fff;
+  border: 1px solid #e2c98a;
+  border-radius: 5px;
+  padding: 3px 20px 3px 6px;
+  line-height: 1.25;
+  margin: 0 1px;
+  max-width: 160px;
+  cursor: pointer;
+}
+.taisui-select:focus { outline: none; border-color: var(--field-border); }
+.taisui-arrow {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: #a07d2a;
+  pointer-events: none;
+}
 .taisui-row b { color: var(--gan-color); font-size: 16px; font-weight: 600; }
 
 /* ---------- 五行数量（底部） ---------- */

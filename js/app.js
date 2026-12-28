@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v37';
+  var APP_VERSION = 'v38';
   var APP_DATE = '2026-12-28';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -140,6 +140,7 @@
     currentResult: null,
     currentCaseId: null,
     resultOrigin: 'input',
+    taisuiYear: null,
     manageMode: false,
     selected: {},
     exportSelected: {},
@@ -673,6 +674,7 @@
       var result = Bazi.compute(input);
       state.currentResult = result;
       state.resultOrigin = 'input';
+      state.taisuiYear = null;
       var hadId = !!state.currentCaseId;
       var shouldSave = typeof saveOverride === 'boolean' ? saveOverride : state.save;
       if (shouldSave) {
@@ -806,13 +808,7 @@
 
     var wuxingHtml = renderWuxing(r.wuxing);
 
-    var taisuiHtml = '';
-    if (r.taisui && r.taisui.name) {
-      taisuiHtml = '<div class="taisui-row">'
-        + '<span class="taisui-label">太岁' + (r.liunian && r.liunian.ganzhi ? '（' + esc(r.liunian.ganzhi) + '年）' : '') + '</span>'
-        + '<b>' + esc(r.taisui.name) + '</b>'
-        + '</div>';
-    }
+    var taisuiHtml = renderTaisui(r);
 
     $('result-content').innerHTML = ''
       + '<div class="result-info">' + info + '</div>'
@@ -852,6 +848,43 @@
         return '<span class="wuxing-item ' + (clsMap[w.name] || '') + '">' + esc(w.name) + '<b>' + cnNumber(w.count) + '</b></span>';
       }).join('')
       + '</span></div>';
+  }
+
+  /* ---------- 太岁（可切换年份） ---------- */
+  function taisuiYearRange(r) {
+    var cur = new Date().getFullYear();
+    var birth = parseInt(String((r && r.input && r.input.date) || '').slice(0, 4), 10);
+    if (isNaN(birth) || birth < 1900) birth = cur;
+    var start = Math.min(birth, cur - 10);
+    var end = Math.max(cur, birth) + 20;
+    return { start: start, end: end, cur: cur };
+  }
+
+  function taisuiYearOf(r) {
+    var range = taisuiYearRange(r);
+    var y = state.taisuiYear;
+    if (!y || y < range.start || y > range.end) y = range.cur;
+    return y;
+  }
+
+  function renderTaisui(r) {
+    if (!r || !r.minggong || !r.minggong.ganzhi) return '';
+    var range = taisuiYearRange(r);
+    var year = taisuiYearOf(r);
+    var info = Bazi.taiSuiForYear(r.minggong.ganzhi, year);
+    if (!info) return '';
+    var opts = [];
+    for (var y = range.end; y >= range.start; y--) {
+      var gz = Bazi.ganzhiOfYear(y);
+      opts.push('<option value="' + y + '"' + (y === year ? ' selected' : '') + '>' + y + ' ' + gz + '年</option>');
+    }
+    return '<div class="taisui-row">'
+      + '<span class="taisui-label">太岁</span>'
+      + '<span class="taisui-paren">（<span class="taisui-select-wrap"><select id="taisui-year" class="taisui-select" aria-label="选择流年年份">'
+      + opts.join('')
+      + '</select><span class="taisui-arrow">▾</span></span>）</span>'
+      + '<b id="taisui-name">' + esc(info.name) + '</b>'
+      + '</div>';
   }
 
   /* ---------- 命例页 ---------- */
@@ -977,6 +1010,7 @@
     state.region = c.region || { name: '未知地-即北京时间', longitude: null };
     state.currentCaseId = id;
     state.resultOrigin = 'cases';
+    state.taisuiYear = null;
     syncInputUI();
     try {
       var r = Bazi.compute(currentInput());
@@ -1421,6 +1455,18 @@
       reader.readAsText(file, 'utf-8');
       this.value = '';
     };
+
+    document.addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'taisui-year') {
+        state.taisuiYear = parseInt(e.target.value, 10) || new Date().getFullYear();
+        var r = state.currentResult;
+        var nameEl = $('taisui-name');
+        if (r && r.minggong && r.minggong.ganzhi && nameEl) {
+          var info = Bazi.taiSuiForYear(r.minggong.ganzhi, state.taisuiYear);
+          if (info) nameEl.textContent = info.name;
+        }
+      }
+    });
 
     document.addEventListener('click', function (e) {
       var close = e.target.closest('[data-close]');

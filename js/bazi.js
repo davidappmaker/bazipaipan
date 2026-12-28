@@ -28,20 +28,20 @@
   };
   var WUXING_ORDER = ['金', '木', '水', '火', '土'];
 
-  // 太岁：从命宫地支逆数到当年流年地支（命宫起 1，逆数一格加 1），按数对应神煞
+  // 太岁十二神煞：从命宫地支逆数到流年地支（命宫起 1，逆数一格加 1），按数对应
   var TAI_SUI_MAP = [
-    '安太岁',      // 1
-    '忌高空、水边', // 2
-    '丧门太岁',    // 3
-    '无',          // 4
-    '五鬼太岁',    // 5
-    '死符太岁',    // 6
-    '岁破太岁',    // 7
-    '无',          // 8
-    '白虎太岁',    // 9
-    '无',          // 10
-    '天狗太岁',    // 11
-    '忌看病人'     // 12
+    '太岁', // 1
+    '太阳', // 2
+    '丧门', // 3
+    '太阴', // 4
+    '五鬼', // 5
+    '死符', // 6
+    '岁破', // 7
+    '龙德', // 8
+    '白虎', // 9
+    '福德', // 10
+    '天狗', // 11
+    '病符'  // 12
   ];
 
   function zhiIndex(zhi) {
@@ -61,6 +61,22 @@
       minggongZhi: mgZhi,
       liunianZhi: liunianZhi
     };
+  }
+
+  // 指定公历年的年干支（以立春为界，与流年一致）
+  function ganzhiOfYear(year) {
+    return LunarYear.fromYear(year).getGanZhi();
+  }
+
+  // 按指定年份计算太岁神煞（供结果页下拉切换年份用）
+  function taiSuiForYear(minggongGanzhi, year) {
+    var gz = ganzhiOfYear(year);
+    if (!gz || gz.length < 2) return null;
+    var t = calcTaiSui(minggongGanzhi, gz.charAt(1));
+    if (!t) return null;
+    t.year = year;
+    t.ganzhi = gz;
+    return t;
   }
 
   function countWuxing(pillars) {
@@ -327,6 +343,8 @@
     compute: compute,
     REGIONS: REGIONS,
     formatShort: fmtShort,
+    ganzhiOfYear: ganzhiOfYear,
+    taiSuiForYear: taiSuiForYear,
     shenAbbr: function (s) { return SHEN_ABBR[s] || s; }
   };
 })(window);
