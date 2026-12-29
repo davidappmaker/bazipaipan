@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = 'v2';
+  var APP_VERSION = 'v3';
   var APP_DATE = '2026-12-29';
   var REFRESH_MS = 30000;
   var MODE_KEY = 'gi_mode';
@@ -354,6 +354,155 @@
     });
   }
 
+  /* ---------- CNBC 备用数据源（东方财富在部分网络下不可用时接管：日韩报价/分时/K线、美股分时） ---------- */
+  var CNBC_SYMBOL = {
+    usDJI: '.DJI', usIXIC: '.IXIC', usINX: '.SPX',
+    N225: '.N225', KS11: '.KS11'
+  };
+
+  function num(v) {
+    var n = parseFloat(String(v == null ? '' : v).replace(/,/g, '').replace(/%/g, ''));
+    return isFinite(n) ? n : NaN;
+  }
+
+  function firstOk(p1, p2) {
+    return new Promise(function (resolve, reject) {
+      var failed = 0;
+      function fail() {
+        failed++;
+        if (failed >= 2) reject(new Error('all failed'));
+      }
+      p1.then(resolve, fail);
+      p2.then(resolve, fail);
+    });
+  }
+
+  function cnbcLocal(ms, offsetHours) {
+    return new Date(ms + (offsetHours || 0) * 3600000);
+  }
+  function dateStr(ld) {
+    return ld.getUTCFullYear() + '-' + pad(ld.getUTCMonth() + 1) + '-' + pad(ld.getUTCDate());
+  }
+
+  function fetchCnbcQuotes() {
+    var url = 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols='
+      + encodeURIComponent('.N225|.KS11')
+      + '&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json';
+    return fetchJson(url, 9000).then(function (d) {
+      var arr = d && d.FormattedQuoteResult && d.FormattedQuoteResult.FormattedQuote;
+      if (!arr || !arr.length) throw new Error('empty');
+      var out = {};
+      arr.forEach(function (row) {
+        var sym = String(row.symbol || '').toUpperCase();
+        var key = sym === '.N225' ? 'N225' : (sym === '.KS11' ? 'KS11' : null);
+        if (!key) return;
+        var price = num(row.last);
+        if (!isFinite(price) || price <= 0) return;
+        var prev = num(row.previous_day_closing);
+        var change = num(row.change);
+        var pct = num(row.change_pct);
+        if (!isFinite(change)) change = price - prev;
+        if (!isFinite(pct)) pct = prev ? (price - prev) / prev * 100 : 0;
+        var lt = String(row.last_time || '').replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+        var ts = Date.parse(lt);
+        out[key] = {
+          price: price,
+          prevClose: prev,
+          change: change,
+          pct: pct,
+          high: num(row.high),
+          low: num(row.low),
+          ageMs: isFinite(ts) ? (Date.now() - ts) : null
+        };
+      });
+      if (!Object.keys(out).length) throw new Error('empty');
+      return out;
+    });
+  }
+
+  function fetchCnbcMinute(idx) {
+    var sym = CNBC_SYMBOL[idx.key];
+    if (!sym) return Promise.reject(new Error('no symbol'));
+    var url = 'https://ts-api.cnbc.com/harmony/app/charts/1D.json?symbol=' + encodeURIComponent(sym);
+    return fetchJson(url, 9000).then(function (d) {
+      var bd = d && d.barData;
+      var bars = bd && bd.priceBars;
+      if (!bars || !bars.length) throw new Error('empty');
+      var offset = (bd.exchange && typeof bd.exchange.offset === 'number') ? bd.exchange.offset : 0;
+      var points = [];
+      bars.forEach(function (b) {
+        var price = num(b.close);
+        var ms = b.tradeTimeinMills;
+        if (!isFinite(price) || price <= 0 || !ms) return;
+        var ld = cnbcLocal(ms, offset);
+        points.push({
+          t: pad(ld.getUTCHours()) + ':' + pad(ld.getUTCMinutes()),
+          price: price,
+          avg: null,
+          vol: num(b.volume) || 0,
+          day: dateStr(ld)
+        });
+      });
+      if (!points.length) throw new Error('empty');
+      // CNBC 1D 会带上上一交易日的尾段，只保留最后一个交易日，分时图才是当天
+      var lastDay = points[points.length - 1].day;
+      points = points.filter(function (p) { return p.day === lastDay; });
+      return { points: points, prevClose: NaN, date: lastDay, src: 'cnbc' };
+    });
+  }
+
+  function toMonthly(rows) {
+    var out = [];
+    var cur = null;
+    rows.forEach(function (r) {
+      var m = r.d.slice(0, 7);
+      if (!cur || cur.m !== m) {
+        cur = { m: m, d: r.d, o: r.o, c: r.c, h: r.h, l: r.l, v: r.v };
+        out.push(cur);
+      } else {
+        cur.c = r.c;
+        if (r.h > cur.h) cur.h = r.h;
+        if (r.l < cur.l) cur.l = r.l;
+        cur.v += r.v;
+        cur.d = r.d;
+      }
+    });
+    return out.map(function (x) { return { d: x.d, o: x.o, c: x.c, h: x.h, l: x.l, v: x.v }; });
+  }
+
+  function fetchCnbcKline(idx, period) {
+    var sym = CNBC_SYMBOL[idx.key];
+    if (!sym) return Promise.reject(new Error('no symbol'));
+    var range = period === 'day' ? '1Y' : '5Y';   // 1Y=日线，5Y=周线（月线由周线合并）
+    var url = 'https://ts-api.cnbc.com/harmony/app/charts/' + range + '.json?symbol=' + encodeURIComponent(sym);
+    return fetchJson(url, 9000).then(function (d) {
+      var bd = d && d.barData;
+      var bars = bd && bd.priceBars;
+      if (!bars || !bars.length) throw new Error('empty');
+      var offset = (bd.exchange && typeof bd.exchange.offset === 'number') ? bd.exchange.offset : 0;
+      var rows = [];
+      bars.forEach(function (b) {
+        var o = num(b.open), c = num(b.close), h = num(b.high), l = num(b.low);
+        var ms = b.tradeTimeinMills;
+        if (!isFinite(o) || !isFinite(c) || !isFinite(h) || !isFinite(l) || !ms) return;
+        rows.push({ d: dateStr(cnbcLocal(ms, offset)), o: o, c: c, h: h, l: l, v: num(b.volume) || 0 });
+      });
+      if (!rows.length) throw new Error('empty');
+      if (period === 'month') rows = toMonthly(rows);
+      return rows;
+    });
+  }
+
+  function fetchMinuteAny(idx) {
+    if (idx.minSrc === 'em') return firstOk(fetchEmMinute(idx), fetchCnbcMinute(idx));
+    return fetchTxMinute(idx);
+  }
+
+  function fetchKlineAny(idx, period) {
+    if (idx.klineSrc === 'em') return firstOk(fetchEmKline(idx, period), fetchCnbcKline(idx, period));
+    return fetchTxKline(idx, period);
+  }
+
   /* ---------- 详情数据 ---------- */
   function fetchTxMinute(idx) {
     var url = 'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=' + idx.tx + '&_=' + Date.now();
@@ -484,7 +633,7 @@
     } else if (m && m.points && m.points.length) {
       var pts = m.points;
       price = pts[pts.length - 1].price;
-      prev = m.prevClose;
+      prev = (isFinite(m.prevClose) && m.prevClose > 0) ? m.prevClose : pts[0].price;
       change = price - prev;
       pct = prev ? change / prev * 100 : 0;
     }
@@ -538,7 +687,8 @@
       ctx.stroke();
       return;
     }
-    var pts = d.points, n = pts.length, prev = d.prevClose;
+    var pts = d.points, n = pts.length;
+    var prev = (isFinite(d.prevClose) && d.prevClose > 0) ? d.prevClose : pts[0].price;
     var min = prev, max = prev, i;
     for (i = 0; i < n; i++) {
       if (pts[i].price < min) min = pts[i].price;
@@ -606,7 +756,7 @@
     var keys = Object.keys(INDEX_MAP);
     return Promise.all(keys.map(function (key) {
       var idx = INDEX_MAP[key];
-      var p = idx.minSrc === 'em' ? fetchEmMinute(idx) : fetchTxMinute(idx);
+      var p = fetchMinuteAny(idx);
       return p.then(function (d) { state.minuteMap[key] = d; }, function () { /* 保留旧数据 */ });
     })).then(function () { drawSparks(); });
   }
@@ -710,7 +860,7 @@
     stopTimer();
 
     var pTx = fetchTx().then(function (q) { return { ok: true, q: q }; }, function (e) { return { ok: false, err: e }; });
-    var pEm = fetchEm().then(function (q) { return { ok: true, q: q }; }, function (e) { return { ok: false, err: e }; });
+    var pEm = firstOk(fetchEm(), fetchCnbcQuotes()).then(function (q) { return { ok: true, q: q }; }, function (e) { return { ok: false, err: e }; });
 
     Promise.all([pTx, pEm]).then(function (res) {
       var tx = res[0], em = res[1];
@@ -774,7 +924,7 @@
     } else if (detail.minute && detail.minute.points.length) {
       var pts = detail.minute.points;
       price = pts[pts.length - 1].price;
-      prev = detail.minute.prevClose;
+      prev = (isFinite(detail.minute.prevClose) && detail.minute.prevClose > 0) ? detail.minute.prevClose : pts[0].price;
       change = price - prev;
       pct = prev ? change / prev * 100 : 0;
       high = low = price;
@@ -853,9 +1003,13 @@
     setLoading(true);
 
     if (tab === 'minute') {
-      var p = idx.minSrc === 'em' ? fetchEmMinute(idx) : fetchTxMinute(idx);
+      var p = fetchMinuteAny(idx);
       p.then(function (data) {
         if (reqId !== detail.reqId || detail.tab !== 'minute') return;
+        if (!isFinite(data.prevClose) || data.prevClose <= 0) {
+          var q = mergedQuotes()[key];
+          data.prevClose = (q && q.prevClose > 0) ? q.prevClose : data.points[0].price;
+        }
         detail.minute = data;
         detail.minuteErr = false;
         setLoading(false);
@@ -869,7 +1023,7 @@
       });
     } else {
       var period = tab;
-      var p2 = idx.klineSrc === 'em' ? fetchEmKline(idx, period) : fetchTxKline(idx, period);
+      var p2 = fetchKlineAny(idx, period);
       p2.then(function (rows) {
         if (reqId !== detail.reqId || detail.tab !== period) return;
         detail.kline[period] = rows;
@@ -947,7 +1101,7 @@
     var volTop = padT + priceH + gap;
     var volH = plotH - priceH - gap;
 
-    var prev = d.prevClose;
+    var prev = (isFinite(d.prevClose) && d.prevClose > 0) ? d.prevClose : pts[0].price;
     var min = prev, max = prev;
     var i;
     for (i = 0; i < n; i++) {
