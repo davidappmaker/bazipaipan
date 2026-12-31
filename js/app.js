@@ -3,8 +3,8 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v40';
-  var APP_DATE = '2026-12-29';
+  var APP_VERSION = 'v41';
+  var APP_DATE = '2026-12-31';
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -850,7 +850,7 @@
       + '</span></div>';
   }
 
-  /* ---------- 太岁（可切换年份：前一年 / 当年 / 后一年） ---------- */
+  /* ---------- 太岁 / 小儿关煞（同一行：虚1–12显示关煞，虚13起显示太岁） ---------- */
   function taisuiYearRange(r) {
     var cur = new Date().getFullYear();
     return { start: cur - 1, end: cur + 1, cur: cur };
@@ -865,6 +865,17 @@
 
   function renderTaisui(r) {
     if (!r || !r.minggong || !r.minggong.ganzhi) return '';
+    var xu = r.xuAge;
+    if (xu >= 1 && xu <= 12 && r.pillars && r.pillars[0]) {
+      var gs = Bazi.childGuanSha(r.minggong.ganzhi, r.pillars[0].zhi, r.input.gender, xu);
+      if (gs) {
+        return '<div class="taisui-row">'
+          + '<span class="taisui-label">关煞</span>'
+          + '<span class="taisui-paren">（虚' + esc(xu) + '岁 · ' + esc(gs.gong) + '）</span>'
+          + '<b id="taisui-name"' + (gs.name === '无' ? ' class="gs-none"' : '') + '>' + esc(gs.name) + '</b>'
+          + '</div>';
+      }
+    }
     var range = taisuiYearRange(r);
     var year = taisuiYearOf(r);
     var info = Bazi.taiSuiForYear(r.minggong.ganzhi, year);

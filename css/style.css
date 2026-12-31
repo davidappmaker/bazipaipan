@@ -448,6 +448,7 @@ html, body {
   pointer-events: none;
 }
 .taisui-row b { color: var(--gan-color); font-size: 16px; font-weight: 600; }
+.taisui-row b.gs-none { color: #a8a8ad; font-weight: 500; }
 
 /* ---------- 五行数量（底部） ---------- */
 .wuxing-row {

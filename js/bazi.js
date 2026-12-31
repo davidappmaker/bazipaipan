@@ -63,6 +63,60 @@
     };
   }
 
+  // 小儿关煞：出生年地支起太岁顺时针安十二神；十二宫从命宫逆时针排
+  var GUANSHA_MAP = [
+    '太岁关',       // 1 太岁
+    '忌高空，水边', // 2 太阳
+    '丧门关',       // 3 丧门
+    '无',           // 4 太阴
+    '五鬼关',       // 5 五鬼
+    '死符关',       // 6 死符
+    '岁破关',       // 7 岁破
+    '无',           // 8 龙德
+    '白虎关',       // 9 白虎
+    '无',           // 10 福德
+    '天狗关',       // 11 天狗
+    '病符关'        // 12 病符
+  ];
+  // 从命宫起逆时针排列（地支递减方向）
+  var BOY_GONGGONG = ['命', '财帛', '兄弟', '田宅', '子女', '奴仆', '夫妻', '疾厄', '迁移', '官禄', '福德', '相貌'];
+  var GIRL_GONGGONG = ['命', '金钗', '妯娌', '嫁妆', '男女', '女仆', '夫主', '疾厄', '闺房', '诰封', '衣禄', '美貌'];
+  // 童限：虚岁 -> 宫名（男孩与十二宫顺序不同，女孩亦为独立表）
+  var BOY_TONGXIAN = { '命': 1, '财帛': 2, '疾厄': 3, '夫妻': 4, '福德': 5, '官禄': 6, '迁移': 7, '奴仆': 8, '子女': 9, '田宅': 10, '兄弟': 11, '相貌': 12 };
+  var GIRL_TONGXIAN = { '命': 1, '美貌': 2, '奴仆': 3, '夫主': 4, '疾厄': 5, '金钗': 6, '诰封': 7, '衣禄': 8, '男女': 9, '嫁妆': 10, '妯娌': 11, '闺房': 12 };
+  var GIRL_GONG_ALIAS = { '奴仆': '女仆' }; // 童限称「奴仆」，十二宫称「女仆」
+
+  function childGuanSha(minggongGanzhi, birthYearZhi, gender, xuAge) {
+    if (!minggongGanzhi || minggongGanzhi.length < 2 || !birthYearZhi || !xuAge) return null;
+    if (xuAge < 1 || xuAge > 12) return null;
+    var mgIdx = zhiIndex(minggongGanzhi.charAt(1));
+    var byIdx = zhiIndex(birthYearZhi);
+    if (mgIdx < 0 || byIdx < 0) return null;
+    var isBoy = gender !== 0;
+    var order = isBoy ? BOY_GONGGONG : GIRL_GONGGONG;
+    var txMap = isBoy ? BOY_TONGXIAN : GIRL_TONGXIAN;
+    var gong = '';
+    for (var k in txMap) {
+      if (Object.prototype.hasOwnProperty.call(txMap, k) && txMap[k] === xuAge) { gong = k; break; }
+    }
+    if (!gong) return null;
+    var gongName = isBoy ? gong : (GIRL_GONG_ALIAS[gong] || gong);
+    var gongIdx = order.indexOf(gongName);
+    if (gongIdx < 0) return null;
+    // 命宫逆时针走 gongIdx 格 -> 地支递减
+    var zhiIdx = ((mgIdx - gongIdx) % 12 + 12) % 12;
+    // 出生年支顺时针起太岁 -> 地支递增
+    var shenNum = ((zhiIdx - byIdx) % 12 + 12) % 12 + 1;
+    return {
+      xuAge: xuAge,
+      gender: isBoy ? 1 : 0,
+      gong: gong,
+      zhi: LunarUtil.ZHI[zhiIdx + 1],
+      shenNum: shenNum,
+      name: GUANSHA_MAP[shenNum - 1]
+    };
+  }
+
   // 指定公历年的年干支（以立春为界，与流年一致）
   function ganzhiOfYear(year) {
     return LunarYear.fromYear(year).getGanZhi();
@@ -331,6 +385,7 @@
       },
       liunian: liunian,
       taisui: calcTaiSui(minggong, liunian.zhi),
+      guansha: childGuanSha(minggong, pillars[0].zhi, input.gender, (Lunar.fromDate(new Date()).getYear() - lunar.getYear() + 1)),
       yun: {
         startText: '命主从' + yun.getStartYear() + '岁' + yun.getStartMonth() + '月' + yun.getStartDay() + '天开始行大运',
         jiaoText: '于每一交运年的' + startLunar.getMonthInChinese() + '月' + startLunar.getDayInChinese() + '日交运',
@@ -345,6 +400,7 @@
     formatShort: fmtShort,
     ganzhiOfYear: ganzhiOfYear,
     taiSuiForYear: taiSuiForYear,
+    childGuanSha: childGuanSha,
     shenAbbr: function (s) { return SHEN_ABBR[s] || s; }
   };
 })(window);
