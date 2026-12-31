@@ -464,7 +464,7 @@ html, body {
   color: #a07d2a;
   pointer-events: none;
 }
-.taisui-row b.gs-hot { color: var(--dayun-red); font-weight: 700; font-size: 13px; }
+.taisui-row b.gs-hot { color: var(--gan-color); font-weight: 700; font-size: 13px; }
 .gs-menu {
   position: absolute;
   top: calc(100% + 4px);
