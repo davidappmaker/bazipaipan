@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v44';
+  var APP_VERSION = 'v45';
   var APP_DATE = '2026-12-31';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -818,12 +818,12 @@
       + yunHtml
       + palaceHtml
       + taisuiHtml
+      + wuxingHtml
       + '<div class="result-remark" data-edit-remark="result">'
       + '<div class="result-remark-head"><span>备注</span><span class="result-remark-edit">点击修改</span></div>'
       + '<div class="result-remark-text' + (r.input.remark ? '' : ' empty') + '">'
       + (r.input.remark ? esc(r.input.remark) : '暂无备注，点击添加')
       + '</div></div>'
-      + wuxingHtml
       + '<div class="result-tail">八字排盘 ' + APP_VERSION + ' · 修改日期 ' + APP_DATE + ' · 结果仅供传统文化研究参考</div>';
   }
 

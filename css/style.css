@@ -548,7 +548,7 @@ html, body {
 .wuxing-item.wx-none b { font-weight: 500; color: #a8a8ad; }
 
 .result-remark {
-  margin: 20px 0 8px;
+  margin: 10px 0 8px;
   background: #fffef9;
   border: 1px solid var(--card-border);
   border-radius: 6px;
