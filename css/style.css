@@ -438,6 +438,7 @@ html, body {
   cursor: pointer;
 }
 .taisui-select:focus { outline: none; border-color: var(--field-border); }
+#guansha-age { max-width: 270px; font-size: 13px; }
 .taisui-arrow {
   position: absolute;
   right: 5px;

@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v42';
+  var APP_VERSION = 'v43';
   var APP_DATE = '2026-12-31';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -876,14 +876,13 @@
         var ageOpts = [];
         for (var a = 1; a <= 12; a++) {
           var o = Bazi.childGuanSha(r.minggong.ganzhi, r.pillars[0].zhi, r.input.gender, a);
-          ageOpts.push('<option value="' + a + '"' + (a === age ? ' selected' : '') + '>虚' + a + '岁 · ' + esc(o ? o.gong : '') + '</option>');
+          ageOpts.push('<option value="' + a + '"' + (a === age ? ' selected' : '') + '>虚' + a + '岁 · ' + esc(o ? o.gong : '') + ' · ' + esc(o ? o.name : '') + '</option>');
         }
         return '<div class="taisui-row">'
           + '<span class="taisui-label">关煞</span>'
           + '<span class="taisui-paren">（<span class="taisui-select-wrap"><select id="guansha-age" class="taisui-select" aria-label="选择虚岁年龄">'
           + ageOpts.join('')
           + '</select><span class="taisui-arrow">▾</span></span>）</span>'
-          + '<b id="taisui-name"' + (gs.name === '无' ? ' class="gs-none"' : '') + '>' + esc(gs.name) + '</b>'
           + '</div>';
       }
     }
@@ -1485,15 +1484,6 @@
         }
       } else if (e.target && e.target.id === 'guansha-age') {
         state.guanshaAge = parseInt(e.target.value, 10) || 1;
-        var r2 = state.currentResult;
-        var nameEl2 = $('taisui-name');
-        if (r2 && r2.minggong && r2.minggong.ganzhi && r2.pillars && r2.pillars[0] && nameEl2) {
-          var gs = Bazi.childGuanSha(r2.minggong.ganzhi, r2.pillars[0].zhi, r2.input.gender, state.guanshaAge);
-          if (gs) {
-            nameEl2.textContent = gs.name;
-            nameEl2.classList.toggle('gs-none', gs.name === '无');
-          }
-        }
       }
     });
 
