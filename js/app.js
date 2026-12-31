@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v43';
+  var APP_VERSION = 'v44';
   var APP_DATE = '2026-12-31';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -865,26 +865,39 @@
     return y;
   }
 
+  function guanshaRowHtml(r, age) {
+    var cur = Bazi.childGuanSha(r.minggong.ganzhi, r.pillars[0].zhi, r.input.gender, age);
+    if (!cur) return '';
+    var items = [];
+    for (var a = 1; a <= 12; a++) {
+      var o = Bazi.childGuanSha(r.minggong.ganzhi, r.pillars[0].zhi, r.input.gender, a);
+      items.push('<div class="gs-item' + (a === age ? ' selected' : '') + '" data-age="' + a + '" role="option" aria-selected="' + (a === age ? 'true' : 'false') + '">'
+        + '<span class="gs-prefix">虚' + a + '岁 · ' + esc(o ? o.gong : '') + ' · </span>'
+        + '<b class="gs-hot">' + esc(o ? o.name : '') + '</b>'
+        + '</div>');
+    }
+    return '<div class="taisui-row">'
+      + '<span class="taisui-label">关煞</span>'
+      + '<span class="taisui-paren">（<span class="gs-dropdown" id="guansha-age">'
+      + '<button type="button" class="gs-trigger" id="guansha-trigger" aria-haspopup="listbox" aria-expanded="false">'
+      + '<span class="gs-prefix">虚' + age + '岁 · ' + esc(cur.gong) + ' · </span><b class="gs-hot">' + esc(cur.name) + '</b>'
+      + '<span class="gs-arrow">▾</span>'
+      + '</button>'
+      + '<div class="gs-menu hidden" id="guansha-menu" role="listbox" aria-label="选择虚岁年龄">'
+      + items.join('')
+      + '</div>'
+      + '</span>）</span>'
+      + '</div>';
+  }
+
   function renderTaisui(r) {
     if (!r || !r.minggong || !r.minggong.ganzhi) return '';
     var xu = r.xuAge;
     if (xu >= 1 && xu <= 12 && r.pillars && r.pillars[0]) {
       var age = state.guanshaAge;
       if (!age || age < 1 || age > 12) age = xu;
-      var gs = Bazi.childGuanSha(r.minggong.ganzhi, r.pillars[0].zhi, r.input.gender, age);
-      if (gs) {
-        var ageOpts = [];
-        for (var a = 1; a <= 12; a++) {
-          var o = Bazi.childGuanSha(r.minggong.ganzhi, r.pillars[0].zhi, r.input.gender, a);
-          ageOpts.push('<option value="' + a + '"' + (a === age ? ' selected' : '') + '>虚' + a + '岁 · ' + esc(o ? o.gong : '') + ' · ' + esc(o ? o.name : '') + '</option>');
-        }
-        return '<div class="taisui-row">'
-          + '<span class="taisui-label">关煞</span>'
-          + '<span class="taisui-paren">（<span class="taisui-select-wrap"><select id="guansha-age" class="taisui-select" aria-label="选择虚岁年龄">'
-          + ageOpts.join('')
-          + '</select><span class="taisui-arrow">▾</span></span>）</span>'
-          + '</div>';
-      }
+      var html = guanshaRowHtml(r, age);
+      if (html) return html;
     }
     var range = taisuiYearRange(r);
     var year = taisuiYearOf(r);
@@ -1482,14 +1495,37 @@
           var info = Bazi.taiSuiForYear(r.minggong.ganzhi, state.taisuiYear);
           if (info) nameEl.textContent = info.name;
         }
-      } else if (e.target && e.target.id === 'guansha-age') {
-        state.guanshaAge = parseInt(e.target.value, 10) || 1;
       }
     });
 
     document.addEventListener('click', function (e) {
       var close = e.target.closest('[data-close]');
       if (close) { $(close.dataset.close).classList.add('hidden'); return; }
+      var gsTrigger = e.target.closest('#guansha-trigger');
+      if (gsTrigger) {
+        var gsMenu = $('guansha-menu');
+        if (gsMenu) {
+          var nowOpen = gsMenu.classList.toggle('hidden');
+          gsTrigger.setAttribute('aria-expanded', nowOpen ? 'false' : 'true');
+        }
+        return;
+      }
+      var gsItemEl = e.target.closest('.gs-item');
+      if (gsItemEl) {
+        state.guanshaAge = parseInt(gsItemEl.dataset.age, 10) || 1;
+        var rowEl = document.querySelector('.taisui-row');
+        if (rowEl && state.currentResult) {
+          var newHtml = guanshaRowHtml(state.currentResult, state.guanshaAge);
+          if (newHtml) rowEl.outerHTML = newHtml;
+        }
+        return;
+      }
+      var openMenu = $('guansha-menu');
+      if (openMenu && !openMenu.classList.contains('hidden') && !e.target.closest('#guansha-age')) {
+        openMenu.classList.add('hidden');
+        var trig = $('guansha-trigger');
+        if (trig) trig.setAttribute('aria-expanded', 'false');
+      }
       var catChip = e.target.closest('.category-chip');
       if (catChip) {
         var raw = catChip.dataset.cat;

@@ -438,7 +438,56 @@ html, body {
   cursor: pointer;
 }
 .taisui-select:focus { outline: none; border-color: var(--field-border); }
-#guansha-age { max-width: 270px; font-size: 13px; }
+/* 关煞自定义下拉：结果独立加粗变红 */
+.gs-dropdown { position: relative; display: inline-block; }
+.gs-trigger {
+  font-family: inherit;
+  font-size: 13px;
+  color: #444;
+  background: #fff;
+  border: 1px solid #e2c98a;
+  border-radius: 5px;
+  padding: 3px 22px 3px 7px;
+  line-height: 1.3;
+  margin: 0 1px;
+  max-width: 290px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gs-trigger:focus { outline: none; border-color: var(--field-border); }
+.gs-arrow {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: #a07d2a;
+  pointer-events: none;
+}
+.taisui-row b.gs-hot { color: var(--dayun-red); font-weight: 700; font-size: 13px; }
+.gs-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 60;
+  min-width: 100%;
+  max-height: 380px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #e2c98a;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .12);
+  padding: 4px 0;
+}
+.gs-item {
+  padding: 6px 10px;
+  font-size: 13px;
+  color: #444;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gs-item.selected { background: #fff6e2; }
+.gs-item:active { background: #f5ead0; }
 .taisui-arrow {
   position: absolute;
   right: 5px;
