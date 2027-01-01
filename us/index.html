@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="refresh" content="0; url=../global-indices/">
+  <meta http-equiv="refresh" content="0; url=https://davidappmaker.github.io/global-indices/">
   <title>全球股指 - 已迁移</title>
   <style>
     body { margin: 0; padding: 60px 24px; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; text-align: center; color: #333; background: #f5f5f7; }
@@ -12,19 +12,21 @@
 </head>
 <body>
   <p>页面已迁移到「全球股指」，正在跳转…</p>
-  <p><a href="../global-indices/">如果没有自动跳转，请点这里</a></p>
+  <p><a href="https://davidappmaker.github.io/global-indices/">如果没有自动跳转，请点这里</a></p>
   <script>
-    // 清理旧版 /us/ 的 Service Worker 与缓存，再跳到新地址
+    // 清理旧版 /us/ 的 Service Worker 与缓存，再跳到独立新地址
     (function () {
-      var target = '../global-indices/';
+      var target = 'https://davidappmaker.github.io/global-indices/';
       function go() { window.location.replace(target); }
       if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
         navigator.serviceWorker.getRegistrations().then(function (regs) {
-          return Promise.all(regs.map(function (r) { return r.unregister(); }));
+          return Promise.all(regs.filter(function (r) {
+            return r.scope.indexOf('/us/') !== -1 || r.scope.indexOf('/global-indices/') !== -1;
+          }).map(function (r) { return r.unregister(); }));
         }).then(function () {
           if (window.caches && caches.keys) {
             return caches.keys().then(function (keys) {
-              return Promise.all(keys.filter(function (k) { return k.indexOf('us-indices-') === 0; })
+              return Promise.all(keys.filter(function (k) { return k.indexOf('us-indices-') === 0 || k.indexOf('global-indices-') === 0; })
                 .map(function (k) { return caches.delete(k); }));
             });
           }
