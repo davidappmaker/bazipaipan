@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v58';
+  var APP_VERSION = 'v59';
   var APP_DATE = '2027-01-01';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -570,25 +570,27 @@
     if (info.error) { el.classList.add('hidden'); return; }
     var time = pad(info.hour) + ':' + pad(info.minute);
     var suffix = info.shichen ? '（' + info.shichen + '时）' : '';
-    // 按「年 / 月 / 日 / 时间」分列，两行同列起始 x 完全一致
-    var rows;
-    if (info.cal === 'lunar') {
-      rows = [
-        ['农历', info.y + '年', lunarMonthLabel(info.y, info.mo), lunarDayLabel(info.day) + '日', time],
-        ['新历', info.solar.year + '年', info.solar.month + '月', info.solar.day + '日', time + suffix]
-      ];
-    } else {
-      rows = [
-        ['新历', info.solar.year + '年', info.solar.month + '月', info.solar.day + '日', time],
-        ['农历', info.lunar.getYear() + '年', lunarMonthLabel(info.lunar.getYear(), info.lunar.getMonth()), lunarDayLabel(info.lunar.getDay()) + '日', time + suffix]
-      ];
+    // 农历行紧凑不空开，新历行数字右对齐；两行共用网格列，使「年/月/日/时间」逐字垂直对齐
+    function lunarMonthPrefix(year, month) {
+      return lunarMonthLabel(year, month).replace(/月$/, '');
     }
+    var lunarRow = [
+      '农历', info.lunar.getYear(), lunarMonthPrefix(info.lunar.getYear(), info.lunar.getMonth()),
+      lunarDayLabel(info.lunar.getDay()), time, info.shichen ? suffix : ''
+    ];
+    var solarRow = [
+      '新历', info.solar.year, info.solar.month, info.solar.day, time, info.shichen ? suffix : ''
+    ];
+    // 时辰后缀只放在对照的第二行（与旧版一致）
+    if (info.cal === 'lunar') { lunarRow[5] = ''; solarRow[5] = suffix; }
+    else { solarRow[5] = ''; lunarRow[5] = suffix; }
+    var rows = info.cal === 'lunar' ? [lunarRow, solarRow] : [solarRow, lunarRow];
     el.innerHTML = rows.map(function (r) {
-      return '<div class="cv-row"><span class="cv-tag">' + esc(r[0]) + '</span>'
-        + '<span class="cv-cell cv-year">' + esc(r[1]) + '</span>'
-        + '<span class="cv-cell cv-month">' + esc(r[2]) + '</span>'
-        + '<span class="cv-cell cv-day">' + esc(r[3]) + '</span>'
-        + '<span class="cv-cell cv-time">' + esc(r[4]) + '</span></div>';
+      return '<span class="cv-tag">' + esc(r[0]) + '</span>'
+        + '<span class="cv-num">' + esc(r[1]) + '</span><span class="cv-unit">年</span>'
+        + '<span class="cv-num">' + esc(r[2]) + '</span><span class="cv-unit">月</span>'
+        + '<span class="cv-num">' + esc(r[3]) + '</span><span class="cv-unit">日</span>'
+        + '<span class="cv-time">' + esc(r[4]) + (r[5] ? '<span class="cv-suffix">' + esc(r[5]) + '</span>' : '') + '</span>';
     }).join('');
     el.classList.remove('hidden');
   }

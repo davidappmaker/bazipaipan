@@ -969,30 +969,29 @@ html, body {
   padding: 10px 12px;
   background: #eef4ff;
   border-radius: 6px;
-}
-.cv-row {
   display: grid;
-  grid-template-columns: 36px 54px 50px 50px 1fr;
-  column-gap: 4px;
+  grid-template-columns: 36px auto 1em auto 1em auto 1em 1fr;
+  column-gap: 0;
   align-items: baseline;
   line-height: 1.9;
 }
 .cv-tag {
+  margin-right: 8px;
   text-align: right;
   font-size: 16px;
   color: #666;
   white-space: nowrap;
 }
-.cv-cell {
+.cv-num, .cv-unit, .cv-time {
   font-size: 16px;
   font-weight: 600;
   color: var(--blue-deep);
   white-space: nowrap;
 }
-.cv-time { font-weight: 600; }
+.cv-num { text-align: right; }
 @media (max-width: 350px) {
-  .cv-row { grid-template-columns: 34px 52px 48px 48px 1fr; column-gap: 2px; }
-  .cv-time { white-space: normal; }
+  .cv-tag { margin-right: 4px; }
+  .cv-suffix { display: block; font-size: 12px; line-height: 1.4; }
 }
 .smart-status {
   margin-top: 10px;
