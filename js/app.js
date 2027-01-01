@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v51';
+  var APP_VERSION = 'v52';
   var APP_DATE = '2027-01-01';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -543,7 +543,8 @@
         setSmartStatus('农历日期不存在，请检查年月日', 'err');
         return false;
       }
-      solar = Lunar.fromYmd(y, mo, day).getSolar();
+      var ls = Lunar.fromYmd(y, mo, day).getSolar();
+      solar = { year: ls.getYear(), month: ls.getMonth(), day: ls.getDay() };
     } else {
       solar = { year: y, month: mo, day: day };
       var chk = new Date(solar.year, solar.month - 1, solar.day);
@@ -582,7 +583,6 @@
 
   // 视图栈：与浏览器历史一一对应，安卓系统返回手势/返回键会触发 popstate 在应用内后退，而不是直接退出
   var navStack = ['input'];
-  var pendingSmartCalculate = false;
 
   // 前进式切换视图：入栈并压入一条浏览器历史
   function showView(name) {
@@ -662,10 +662,6 @@
     if (to === from) return;
     applyBackEffects(from, to);
     setView(to);
-    if (pendingSmartCalculate && to === 'input') {
-      pendingSmartCalculate = false;
-      calculate();
-    }
     // 回到最底层的根记录后补回 guard 哨兵，保证下一次返回仍由应用接管
     if (idx === 0 && !st.guard && navStack.length === 1) {
       try { history.pushState(navState(0, 'input'), ''); } catch (err) {}
@@ -767,7 +763,7 @@
       showView('result');
       if (shouldSave && state.currentCaseId) toast(hadId ? '命例已更新' : '命例已保存');
     } catch (e) {
-      toast('排盘失败：' + e.message);
+      toast('排盘失败：' + (e && e.message ? e.message : String(e)));
     }
   }
 
@@ -1350,13 +1346,12 @@
       var txt = $('smart-text').value.trim();
       if (!txt) { setSmartStatus('请先输入日期时间', 'err'); return; }
       if (!applySmartText(txt)) return;
-      // 智能输入页只是临时入口：先退回输入页再排盘，让结果页返回时直接回到输入页
+      // 直接同步排盘；把当前智能页的历史记录替换为输入页，结果页返回时无需二次 history.back()
       if (navStack[navStack.length - 1] === 'smart') {
-        pendingSmartCalculate = true;
-        history.back();
-      } else {
-        calculate();
+        navStack.pop();
+        try { history.replaceState(navState(0, 'input'), ''); } catch (e) {}
       }
+      calculate();
     }
     $('btn-smart-apply').onclick = smartSubmit;
     $('smart-text').addEventListener('keydown', function (e) {
