@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v47';
+  var APP_VERSION = 'v48';
   var APP_DATE = '2027-01-01';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -300,15 +300,15 @@
     col._depthTo = to;
   }
 
-  function renderWheelCol(key) {
+  function renderWheelCol(key, force) {
     var col = document.querySelector('.wheel-col[data-key="' + key + '"]');
     if (!col) return;
     var items = wheelItems(key);
     var selected = 0;
     for (var i = 0; i < items.length; i++) if (items[i].value === picker[key]) selected = i;
-    // 月份停下时若日期列表与选中项都没变，不重建 DOM，避免闪动
+    // 月份停下时若日期列表与选中项都没变，不重建 DOM，避免闪动；force 用于文本识别填入时强制归位
     var sig = items.length + ':' + items.map(function (it) { return it.value + '_' + it.label; }).join(',') + '@' + selected;
-    if (col._sig === sig && col.firstElementChild) return;
+    if (!force && col._sig === sig && col.firstElementChild) return;
     // 年份停下导致月份列表重建时，若选中项还是同一格，保留当前滚动位置，不跳一下
     var oldItems = col._items || [];
     var oldIdx = wheelIndex(col);
@@ -334,12 +334,12 @@
       }).join('') + '</div>';
       list = col.firstElementChild;
     }
-    if (!keepScroll) col.scrollTop = selected * 40;
+    if (!keepScroll || force) col.scrollTop = selected * 40;
     updateWheelDepth(col, selected, true);
   }
 
-  function renderAllWheels() {
-    ['year', 'month', 'day', 'hour', 'minute'].forEach(renderWheelCol);
+  function renderAllWheels(force) {
+    ['year', 'month', 'day', 'hour', 'minute'].forEach(function (key) { renderWheelCol(key, force); });
   }
 
   function updatePickerPreview() {
@@ -467,7 +467,7 @@
     $('datetime-modal').classList.remove('hidden');
     renderAllWheels();
     updatePickerPreview();
-    setVoiceStatus('也可直接输入：农历八月初三申时、零晨1点、子时');
+    setVoiceStatus('可直接用输入法语音说出：农历八月初三申时、零晨1点、子时');
   }
 
   function switchCalendar(cal) {
@@ -502,22 +502,12 @@
     tickVibration();
   }
 
-  /* ---------- 语音 / 文字日期时间识别与自动填入 ---------- */
-  var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var voiceRec = null;
-
+  /* ---------- 文本日期时间识别与自动填入（配合输入法语音输入） ---------- */
   function setVoiceStatus(msg, cls) {
     var el = $('voice-status');
     if (!el) return;
     el.textContent = msg;
     el.className = 'voice-status' + (cls ? ' ' + cls : '');
-  }
-
-  function setVoiceListening(on) {
-    var btn = $('btn-voice-input');
-    var label = $('voice-btn-label');
-    if (btn) btn.classList.toggle('listening', on);
-    if (label) label.textContent = on ? '停止' : '语音说';
   }
 
   function lunarMonthExists(year, month) {
@@ -529,7 +519,7 @@
   function applyVoiceText(text) {
     var p = VoiceDate.parse(text, picker.cal);
     if (!p) {
-      setVoiceStatus('没识别出日期或时间，请说完整些，如「农历八月初三申时」', 'err');
+      setVoiceStatus('没识别出日期或时间，请检查输入，如「农历八月初三申时」', 'err');
       return false;
     }
     if (p.cal === 'lunar') {
@@ -552,9 +542,9 @@
     document.querySelectorAll('.cal-tab').forEach(function (b) {
       b.classList.toggle('selected', b.dataset.cal === picker.cal);
     });
-    renderAllWheels();
+    renderAllWheels(true);
     updatePickerPreview();
-    setTimeout(function () { picker.applying = false; }, 80);
+    setTimeout(function () { picker.applying = false; }, 150);
     tickSound();
     tickVibration();
 
@@ -571,61 +561,6 @@
     if (p.shichen) label += '（' + p.shichen + '时）';
     setVoiceStatus('已填入 ' + label, 'ok');
     return true;
-  }
-
-  function stopVoice() {
-    try { if (voiceRec) voiceRec.stop(); } catch (e) {}
-    setVoiceListening(false);
-  }
-
-  function startVoice() {
-    if (!SpeechRec) {
-      setVoiceStatus('当前浏览器不支持语音识别，请直接打字后点「填入」', 'err');
-      $('voice-text').focus();
-      return;
-    }
-    if (voiceRec && voiceRec._listening) { stopVoice(); return; }
-    try {
-      var rec = new SpeechRec();
-      rec.lang = 'zh-CN';
-      rec.continuous = false;
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
-      voiceRec = rec;
-      rec._listening = true;
-      setVoiceListening(true);
-      setVoiceStatus('正在聆听……请说：新历2020年3月15日下午三点 / 农历八月初三申时');
-      rec.onresult = function (ev) {
-        var txt = '';
-        for (var i = ev.resultIndex; i < ev.results.length; i++) {
-          if (ev.results[i].isFinal) txt += ev.results[i][0].transcript;
-        }
-        if (!txt) return;
-        $('voice-text').value = txt;
-        if (!applyVoiceText(txt)) {
-          setVoiceStatus('识别到「' + txt + '」，未解析出有效时间，可修改后点「填入」', 'err');
-        }
-      };
-      rec.onerror = function (ev) {
-        var map = {
-          'not-allowed': '麦克风权限未开启，请在浏览器设置中允许，或直接打字填入',
-          'service-not-allowed': '语音服务不可用，请直接打字填入',
-          'no-speech': '没听到声音，请再说一次或直接打字填入',
-          'network': '语音识别需要联网，请检查网络或直接打字填入',
-          'audio-capture': '未检测到麦克风，请直接打字填入'
-        };
-        setVoiceStatus(map[ev.error] || '识别失败（' + ev.error + '），请直接打字填入', 'err');
-      };
-      rec.onend = function () {
-        rec._listening = false;
-        setVoiceListening(false);
-      };
-      rec.start();
-    } catch (e) {
-      voiceRec = null;
-      setVoiceListening(false);
-      setVoiceStatus('无法启动语音识别，请直接打字填入', 'err');
-    }
   }
 
   // 视图切换只改 DOM，不碰浏览器历史
@@ -1394,16 +1329,16 @@
     };
 
     $('btn-pick-datetime').onclick = function () { unlockAudio(); openPicker(); };
-    $('btn-quick-voice').onclick = function () {
-      unlockAudio();
-      openPicker();
-      startVoice();
-    };
-    $('btn-voice-input').onclick = startVoice;
+    $('btn-quick-voice').onclick = function () { unlockAudio(); openPicker(); $('voice-text').focus(); };
     $('btn-voice-apply').onclick = function () {
       var txt = $('voice-text').value.trim();
-      if (!txt) { setVoiceStatus('请先说或输入日期时间', 'err'); return; }
+      if (!txt) { setVoiceStatus('请先输入日期时间', 'err'); return; }
       applyVoiceText(txt);
+    };
+    $('btn-voice-clear').onclick = function () {
+      $('voice-text').value = '';
+      setVoiceStatus('可直接用输入法语音说出：农历八月初三申时、零晨1点、子时');
+      $('voice-text').focus();
     };
     $('voice-text').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); $('btn-voice-apply').click(); }
@@ -1463,7 +1398,6 @@
       state.date = s.year + '-' + pad(s.month) + '-' + pad(s.day);
       state.time = pad(s.hour) + ':' + pad(s.minute);
       syncInputUI();
-      stopVoice();
       $('datetime-modal').classList.add('hidden');
     };
 
@@ -1643,11 +1577,7 @@
 
     document.addEventListener('click', function (e) {
       var close = e.target.closest('[data-close]');
-      if (close) {
-        if (close.dataset.close === 'datetime-modal') stopVoice();
-        $(close.dataset.close).classList.add('hidden');
-        return;
-      }
+      if (close) { $(close.dataset.close).classList.add('hidden'); return; }
       var gsTrigger = e.target.closest('#guansha-trigger');
       if (gsTrigger) {
         var gsMenu = $('guansha-menu');

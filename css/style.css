@@ -252,18 +252,20 @@ html, body {
 .field-voice-row .field-button { flex: 1 1 auto; width: auto; min-width: 0; }
 .field-voice-btn {
   flex: 0 0 auto;
-  width: 66px;
+  width: 82px;
+  height: 52px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   border: 1px solid var(--field-border);
   border-radius: 3px;
   background: var(--field-bg);
   color: var(--blue-deep);
   font-family: inherit;
   font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
 }
 .field-voice-btn:active { background: #fff3cf; }
@@ -956,30 +958,6 @@ html, body {
   gap: 6px;
   padding: 10px 14px 4px;
 }
-.voice-mic {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  border: 0;
-  border-radius: 16px;
-  padding: 7px 10px;
-  background: #eef4ff;
-  color: var(--blue);
-  font-family: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.voice-mic.listening {
-  background: #c81e1e;
-  color: #fff;
-  animation: voicePulse 1.2s infinite;
-}
-@keyframes voicePulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(200, 30, 30, .45); }
-  50% { box-shadow: 0 0 0 6px rgba(200, 30, 30, 0); }
-}
 .voice-text {
   flex: 1 1 auto;
   min-width: 0;
@@ -992,17 +970,20 @@ html, body {
   color: #222;
   background: #fff;
 }
-.voice-apply {
+.voice-apply,
+.voice-clear {
   flex: 0 0 auto;
   border: 0;
   border-radius: 6px;
   padding: 7px 10px;
-  background: var(--gan-color);
-  color: #fff;
   font-family: inherit;
   font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
 }
+.voice-apply { background: var(--gan-color); color: #fff; }
+.voice-clear { background: #e9e9eb; color: #555; }
+.voice-clear:active { background: #dcdce0; }
 .voice-status {
   padding: 0 14px 6px;
   font-size: 12px;
