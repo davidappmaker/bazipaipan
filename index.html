@@ -57,9 +57,9 @@
         <button type="button" class="field-button" id="btn-pick-datetime">
           <span id="datetime-text">公历：2026年11月26日 6:24</span>
         </button>
-        <button type="button" class="field-voice-btn" id="btn-quick-voice" aria-label="文本识别时间" title="文本识别时间">
+        <button type="button" class="field-voice-btn" id="btn-quick-voice" aria-label="智能输入时间" title="智能输入时间">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h14"/><path d="M18 14l2 2-4 4-2-1"/></svg>
-          <span>文本识别</span>
+          <span>智能输入</span>
         </button>
       </div>
 
@@ -75,7 +75,7 @@
         <button type="button" class="action-button" id="btn-calculate">排八字</button>
       </div>
 
-      <p class="hint-text">提示：点击时间或右侧「文本识别」可手动/识别填入，点击地区可修改。真太阳时按经度自动校正，未知地则使用北京时间。</p>
+      <p class="hint-text">提示：点击时间可手动选择，点击右侧「智能输入」可说出或输入时间，确认后直接排盘；点击地区可修改。真太阳时按经度自动校正，未知地则使用北京时间。</p>
       <p class="app-version" id="app-version"></p>
     </main>
   </section>
@@ -159,12 +159,12 @@
       <button type="button" class="dt-now-btn" id="btn-datetime-now">当前时间</button>
       <button type="button" class="sheet-btn primary" id="btn-datetime-confirm">确认</button>
     </div>
-    <div class="dt-voice-bar">
+    <div class="dt-voice-bar hidden" id="dt-voice-bar">
       <input type="text" id="voice-text" class="voice-text" placeholder="输入：新历2020年3月15日下午三点" autocomplete="off">
       <button type="button" class="voice-apply" id="btn-voice-apply">填入</button>
       <button type="button" class="voice-clear" id="btn-voice-clear">清除</button>
     </div>
-    <div class="voice-status" id="voice-status">可直接用输入法语音说出：农历八月初三申时、零晨1点、子时</div>
+    <div class="voice-status hidden" id="voice-status">可直接用输入法语音说出：农历八月初三申时、零晨1点、子时</div>
     <div class="wheel-wrap">
       <div class="wheel-highlight"></div>
       <div class="wheel-row" id="wheel-row">

@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v48';
+  var APP_VERSION = 'v49';
   var APP_DATE = '2027-01-01';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -164,7 +164,7 @@
   var feedbackPrefs = loadFeedback();
   var picker = {
     cal: 'solar', year: 2026, month: 1, day: 1, hour: 0, minute: 0,
-    sound: feedbackPrefs.sound, vibrate: feedbackPrefs.vibrate,
+    sound: feedbackPrefs.sound, vibrate: feedbackPrefs.vibrate, parseMode: false,
     timers: {}, verifyTimers: {}, touching: {}, pendingRefresh: {}
   };
   var audioCtx = null;
@@ -445,8 +445,9 @@
     scheduleSnap(col, key);
   }
 
-  function openPicker() {
+  function openPicker(showParse) {
     resetWheelTimers();
+    picker.parseMode = !!showParse;
     var d = state.date.split('-');
     var t = state.time.split(':');
     var solar = {
@@ -465,9 +466,11 @@
       b.classList.toggle('selected', b.dataset.cal === picker.cal);
     });
     $('datetime-modal').classList.remove('hidden');
+    $('dt-voice-bar').classList.toggle('hidden', !picker.parseMode);
+    $('voice-status').classList.toggle('hidden', !picker.parseMode);
     renderAllWheels();
     updatePickerPreview();
-    setVoiceStatus('可直接用输入法语音说出：农历八月初三申时、零晨1点、子时');
+    if (picker.parseMode) setVoiceStatus('可直接用输入法语音说出：农历八月初三申时、零晨1点、子时');
   }
 
   function switchCalendar(cal) {
@@ -1328,8 +1331,8 @@
       syncInputUI();
     };
 
-    $('btn-pick-datetime').onclick = function () { unlockAudio(); openPicker(); };
-    $('btn-quick-voice').onclick = function () { unlockAudio(); openPicker(); $('voice-text').focus(); };
+    $('btn-pick-datetime').onclick = function () { unlockAudio(); openPicker(false); };
+    $('btn-quick-voice').onclick = function () { unlockAudio(); openPicker(true); $('voice-text').focus(); };
     $('btn-voice-apply').onclick = function () {
       var txt = $('voice-text').value.trim();
       if (!txt) { setVoiceStatus('请先输入日期时间', 'err'); return; }
@@ -1380,6 +1383,11 @@
       }
     });
     $('btn-datetime-confirm').onclick = function () {
+      // 智能输入模式：确认时若文本框有内容，先自动识别填入，识别失败则留在弹层提示
+      if (picker.parseMode) {
+        var typed = $('voice-text').value.trim();
+        if (typed && !applyVoiceText(typed)) return;
+      }
       // 以每列当前实际停在的格子为准，避免滚动事件滞后导致刚选的年份没被应用
       ['year', 'month', 'day', 'hour', 'minute'].forEach(function (key) {
         var col = document.querySelector('.wheel-col[data-key="' + key + '"]');
@@ -1399,6 +1407,7 @@
       state.time = pad(s.hour) + ':' + pad(s.minute);
       syncInputUI();
       $('datetime-modal').classList.add('hidden');
+      calculate();
     };
 
     $('btn-pick-region').onclick = function () {
