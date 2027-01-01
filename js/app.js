@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v52';
+  var APP_VERSION = 'v53';
   var APP_DATE = '2027-01-01';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -501,7 +501,7 @@
     tickVibration();
   }
 
-  /* ---------- 智能输入页：文本识别并直接排盘（配合输入法语音输入） ---------- */
+  /* ---------- 智能输入页：文本识别、对应历法对照与排盘 ---------- */
   var SMART_HINT = '支持公历/农历、早上/下午/凌晨、申时/子时等时辰。';
 
   function setSmartStatus(msg, cls) {
@@ -511,12 +511,15 @@
     el.className = 'smart-status' + (cls ? ' ' + cls : '');
   }
 
-  function applySmartText(text) {
+  function lunarMonthLabel(year, month) {
+    var months = lunarMonthsOf(year);
+    for (var i = 0; i < months.length; i++) if (months[i].value === month) return months[i].label;
+    return (month < 0 ? '闰' : '') + Math.abs(month) + '月';
+  }
+
+  function resolveSmartText(text) {
     var p = VoiceDate.parse(text, state.calendar);
-    if (!p) {
-      setSmartStatus('没识别出日期或时间，请参照下方示例重新输入', 'err');
-      return false;
-    }
+    if (!p) return { error: '没识别出日期或时间，请参照下方示例重新输入' };
     var d = state.date.split('-');
     var t = state.time.split(':');
     var solarNow = {
@@ -535,34 +538,60 @@
       var months = lunarMonthsOf(y);
       var found = false;
       for (var i = 0; i < months.length; i++) if (months[i].value === mo) found = true;
-      if (!found) {
-        setSmartStatus(y + '年没有' + (mo < 0 ? '闰' : '') + Math.abs(mo) + '月，请换个年份或月份', 'err');
-        return false;
-      }
-      if (day < 1 || day > monthDays('lunar', y, mo)) {
-        setSmartStatus('农历日期不存在，请检查年月日', 'err');
-        return false;
-      }
+      if (!found) return { error: y + '年没有' + (mo < 0 ? '闰' : '') + Math.abs(mo) + '月，请换个年份或月份' };
+      if (day < 1 || day > monthDays('lunar', y, mo)) return { error: '农历日期不存在，请检查年月日' };
       var ls = Lunar.fromYmd(y, mo, day).getSolar();
       solar = { year: ls.getYear(), month: ls.getMonth(), day: ls.getDay() };
     } else {
       solar = { year: y, month: mo, day: day };
       var chk = new Date(solar.year, solar.month - 1, solar.day);
       if (chk.getFullYear() !== solar.year || chk.getMonth() !== solar.month - 1 || chk.getDate() !== solar.day) {
-        setSmartStatus('公历日期不存在，请检查年月日', 'err');
-        return false;
+        return { error: '公历日期不存在，请检查年月日' };
       }
     }
-    state.calendar = p.cal;
-    state.displayDate = {
-      year: p.cal === 'lunar' ? y : solar.year,
-      month: p.cal === 'lunar' ? mo : solar.month,
-      day: p.cal === 'lunar' ? day : solar.day,
-      hour: hour, minute: minute
+    var lunar = Solar.fromYmd(solar.year, solar.month, solar.day).getLunar();
+    return {
+      cal: p.cal, y: y, mo: mo, day: day, hour: hour, minute: minute,
+      solar: solar, lunar: lunar, shichen: p.shichen
     };
-    state.date = solar.year + '-' + pad(solar.month) + '-' + pad(solar.day);
-    state.time = pad(hour) + ':' + pad(minute);
+  }
+
+  function previewSmartConvert(text) {
+    var el = $('smart-convert');
+    if (!el) return;
+    var info = resolveSmartText(text);
+    if (info.error) { el.classList.add('hidden'); return; }
+    var time = pad(info.hour) + ':' + pad(info.minute);
+    var s;
+    if (info.cal === 'lunar') {
+      s = '识别为农历：' + info.y + '年' + lunarMonthLabel(info.y, info.mo) + info.day + '日 ' + time
+        + '<br>对应新历：' + info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time;
+    } else {
+      s = '识别为新历：' + info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time
+        + '<br>对应农历：' + info.lunar.getYear() + '年' + lunarMonthLabel(info.lunar.getYear(), info.lunar.getMonth()) + info.lunar.getDay() + '日 ' + time;
+    }
+    if (info.shichen) s += '（' + info.shichen + '时）';
+    el.innerHTML = s;
+    el.classList.remove('hidden');
+  }
+
+  function applySmartText(text) {
+    var info = resolveSmartText(text);
+    if (info.error) {
+      setSmartStatus(info.error, 'err');
+      return false;
+    }
+    state.calendar = info.cal;
+    state.displayDate = {
+      year: info.cal === 'lunar' ? info.y : info.solar.year,
+      month: info.cal === 'lunar' ? info.mo : info.solar.month,
+      day: info.cal === 'lunar' ? info.day : info.solar.day,
+      hour: info.hour, minute: info.minute
+    };
+    state.date = info.solar.year + '-' + pad(info.solar.month) + '-' + pad(info.solar.day);
+    state.time = pad(info.hour) + ':' + pad(info.minute);
     syncInputUI();
+    previewSmartConvert(text);
     return true;
   }
 
@@ -642,7 +671,8 @@
     var idx = typeof st.baziIdx === 'number' ? st.baziIdx : -1;
     var from = activeViewName();
     if (idx < 0) {
-      // 没有标记的记录：保持当前页，补回状态，避免直接退出
+      // 没有标记的记录：保持当前页，补回状态，避免直接退出；智能输入态则退回主界面
+      if (from === 'smart') { setView('input'); syncInputUI(); }
       var keepIdx = navStack.length - 1;
       try { history.pushState(navState(keepIdx, navStack[keepIdx]), ''); } catch (err) {}
       return;
@@ -670,6 +700,11 @@
 
   // 返回上一页：按当前视图决定去向，供返回按钮、边缘右滑手势与系统返回共用
   function goBack() {
+    if (activeViewName() === 'smart') {
+      setView('input');
+      syncInputUI();
+      return true;
+    }
     if (navStack.length > 1) {
       history.back(); // 由 popstate 统一处理，确保视图栈与浏览器历史同步
       return true;
@@ -1334,11 +1369,13 @@
     };
 
     $('btn-pick-datetime').onclick = function () { unlockAudio(); openPicker(); };
-    $('btn-quick-voice').onclick = function () { showView('smart'); };
+    // 智能输入只是输入页的一个输入态，不压入浏览器历史，确保排盘后返回一律回到主界面
+    $('btn-quick-voice').onclick = function () { setView('smart'); };
 
-    $('btn-smart-back').onclick = function () { goBack(); };
+    $('btn-smart-back').onclick = function () { setView('input'); syncInputUI(); };
     $('btn-smart-clear').onclick = function () {
       $('smart-text').value = '';
+      $('smart-convert').classList.add('hidden');
       setSmartStatus(SMART_HINT);
       $('smart-text').focus();
     };
@@ -1346,14 +1383,10 @@
       var txt = $('smart-text').value.trim();
       if (!txt) { setSmartStatus('请先输入日期时间', 'err'); return; }
       if (!applySmartText(txt)) return;
-      // 直接同步排盘；把当前智能页的历史记录替换为输入页，结果页返回时无需二次 history.back()
-      if (navStack[navStack.length - 1] === 'smart') {
-        navStack.pop();
-        try { history.replaceState(navState(0, 'input'), ''); } catch (e) {}
-      }
       calculate();
     }
     $('btn-smart-apply').onclick = smartSubmit;
+    $('smart-text').addEventListener('input', function () { previewSmartConvert(this.value); });
     $('smart-text').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); smartSubmit(); }
     });
