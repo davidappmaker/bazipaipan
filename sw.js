@@ -1,5 +1,5 @@
 /* 八字排盘 PWA 离线缓存 */
-var CACHE_NAME = 'bazi-pwa-v46';
+var CACHE_NAME = 'bazi-pwa-v47';
 var APP_SHELL = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ var APP_SHELL = [
   './js/bazi.js',
   './js/storage.js',
   './js/word.js',
+  './js/voice-date.js',
   './js/app.js',
   './icons/icon-192.png',
   './icons/icon-512.png'
