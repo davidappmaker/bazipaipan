@@ -3,13 +3,20 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v56';
+  var APP_VERSION = 'v57';
   var APP_DATE = '2027-01-01';
 
   var $ = function (id) { return document.getElementById(id); };
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
   var CN_MONTHS = ['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '冬月', '腊月'];
+  // 农历中文日名，与 lunar-javascript 的 getDayInChinese() 保持一致
+  var CN_LUNAR_DAYS = [
+    '', '初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十',
+    '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十',
+    '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十'
+  ];
+  function lunarDayLabel(day) { return CN_LUNAR_DAYS[day] || (day + '日'); }
 
   function lunarMonthsOf(year) {
     return LunarYear.fromYear(year).getMonths().filter(function (m) { return m.getYear() === year; })
@@ -33,7 +40,7 @@
       var months = lunarMonthsOf(d.year);
       var found = null;
       for (var i = 0; i < months.length; i++) if (months[i].value === d.month) found = months[i];
-      return '农历：' + d.year + '年' + (found ? found.label : d.month + '月') + d.day + '日 ' + pad(d.hour) + ':' + pad(d.minute);
+      return '农历：' + d.year + '年' + (found ? found.label : d.month + '月') + lunarDayLabel(d.day) + '日 ' + pad(d.hour) + ':' + pad(d.minute);
     }
     return '公历：' + d.year + '年' + d.month + '月' + d.day + '日 ' + pad(d.hour) + ':' + pad(d.minute);
   }
@@ -272,7 +279,7 @@
       }
     } else if (key === 'day') {
       var max = monthDays(picker.cal, picker.year, picker.month);
-      for (i = 1; i <= max; i++) items.push({ value: i, label: i + '日' });
+      for (i = 1; i <= max; i++) items.push({ value: i, label: picker.cal === 'lunar' ? lunarDayLabel(i) : i + '日' });
     } else if (key === 'hour') {
       for (i = 0; i < 24; i++) items.push({ value: i, label: i + '时' });
     } else if (key === 'minute') {
@@ -502,7 +509,7 @@
   }
 
   /* ---------- 智能输入页：文本识别、对应历法对照与排盘 ---------- */
-  var SMART_HINT = '支持公历/农历、早上/下午/凌晨、申时/子时等时辰。';
+  var SMART_HINT = '支持公历/农历、两位年份（88年/01年）、早上/下午/凌晨、申时/子时等时辰。';
 
   function setSmartStatus(msg, cls) {
     var el = $('smart-status');
@@ -566,13 +573,13 @@
     var rows;
     if (info.cal === 'lunar') {
       rows = [
-        ['农历', info.y + '年' + lunarMonthLabel(info.y, info.mo) + info.day + '日 ' + time],
+        ['农历', info.y + '年' + lunarMonthLabel(info.y, info.mo) + lunarDayLabel(info.day) + '日 ' + time],
         ['新历', info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time + suffix]
       ];
     } else {
       rows = [
         ['新历', info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time],
-        ['农历', info.lunar.getYear() + '年' + lunarMonthLabel(info.lunar.getYear(), info.lunar.getMonth()) + info.lunar.getDay() + '日 ' + time + suffix]
+        ['农历', info.lunar.getYear() + '年' + lunarMonthLabel(info.lunar.getYear(), info.lunar.getMonth()) + lunarDayLabel(info.lunar.getDay()) + '日 ' + time + suffix]
       ];
     }
     el.innerHTML = rows.map(function (r) {

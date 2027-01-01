@@ -49,6 +49,12 @@
     return matched ? total + cur : null;
   }
 
+  // 两位年份补全：不超过当前年份的按 2000+（01→2001、12→2012），其余按 1900+（88→1988、98→1998）
+  function expandYear(yy) {
+    var curYY = new Date().getFullYear() % 100;
+    return yy <= curYY ? 2000 + yy : 1900 + yy;
+  }
+
   function normalize(text) {
     var s = String(text == null ? '' : text);
     s = s.replace(/[０-９]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); });
@@ -73,7 +79,7 @@
     var hasLunarWord = /农历/.test(t);
     var hasSolarWord = /公历/.test(t);
     var lunarFeature = /初[一二两三四五六七八九十]|廿|卅|闰|正月|冬月|腊月/.test(t);
-    var solarFeature = /\d{4}年\d{1,2}月|\d{1,2}月\d{1,2}[日号]|[零〇一二两三四五六七八九]{4}年/.test(t);
+    var solarFeature = /\d{4}年\d{1,2}月|\d{1,2}月\d{1,2}[日号]|[零〇一二两三四五六七八九]{4}年|(?:\d{2}|[零〇一二两三四五六七八九]{2})年\d{1,2}月/.test(t);
     if (hasLunarWord && !hasSolarWord) out.cal = 'lunar';
     else if (hasSolarWord && !hasLunarWord) out.cal = 'solar';
     else if (hasSolarWord && hasLunarWord) {
@@ -84,12 +90,23 @@
     else out.cal = currentCal === 'lunar' ? 'lunar' : 'solar';
     var isLunar = out.cal === 'lunar';
 
-    // 2. 年份：四位数字或四位中文数字
+    // 2. 年份：四位数字/四位中文数字，或两位数字/两位中文数字（88年→1988，01年→2001）
     var m = t.match(/(?:公历|农历)?(\d{4})年/);
     if (m) out.year = parseInt(m[1], 10);
     else {
       var mCn = t.match(/(?:公历|农历)?([零〇一二两三四五六七八九]{4})年/);
       if (mCn) out.year = cnToInt(mCn[1]);
+      else {
+        var m2 = t.match(/(?:公历|农历)?(\d{2})年/);
+        if (m2) out.year = expandYear(parseInt(m2[1], 10));
+        else {
+          var m2Cn = t.match(/(?:公历|农历)?([零〇一二两三四五六七八九]{2})年/);
+          if (m2Cn) {
+            var yy = cnToInt(m2Cn[1]);
+            if (yy != null) out.year = expandYear(yy);
+          }
+        }
+      }
     }
 
     // 3. 月份：先匹配农历月名 / 闰月，再匹配数字月
@@ -117,9 +134,16 @@
     // 4. 日期：农历「初X / 廿X / 三十」优先，其次带「日/号」的数字或中文数字
     m = t.match(/(初[一二两三四五六七八九十]|廿[一二三四五六七八九]?|卅[一二]?|三十)[日号]?/);
     if (m) {
-      var dRaw = m[1].replace(/^[初廿卅]/, '');
-      if (dRaw === '') out.day = /^廿/.test(m[1]) ? 20 : 30;
-      else out.day = cnToInt(dRaw);
+      var dRaw = m[1];
+      if (/^廿/.test(dRaw)) {
+        out.day = 20 + (dRaw.length > 1 ? cnToInt(dRaw.slice(1)) : 0);
+      } else if (/^卅/.test(dRaw)) {
+        out.day = 30 + (dRaw.length > 1 ? cnToInt(dRaw.slice(1)) : 0);
+      } else if (dRaw === '三十') {
+        out.day = 30;
+      } else {
+        out.day = cnToInt(dRaw.slice(1));
+      }
     }
     if (out.day == null) {
       m = t.match(/(\d{1,2})[日号]/);
