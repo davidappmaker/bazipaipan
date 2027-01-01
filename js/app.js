@@ -3,8 +3,10 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v60';
-  var APP_DATE = '2027-01-01';
+  var APP_VERSION = 'v61';
+  var APP_DATE = '2027-01-02';
+  var APP_SHARE_URL = 'https://davidappmaker.github.io/bazipaipan/';
+  var APP_GITHUB_URL = 'https://github.com/davidappmaker/bazipaipan';
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -165,6 +167,52 @@
     el.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+  }
+
+  /* ---------- 软件分享（系统分享 / 微信 / 一键复制地址） ---------- */
+  var SHARE_TITLE = '八字排盘';
+  var SHARE_TEXT = '推荐一款手机八字排盘工具：可排四柱、保存命例、导出 Word，添加到桌面离线使用。';
+  function copyToClipboard(text, okMsg) {
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      toast(ok ? okMsg : '复制失败，请长按地址手动复制');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { toast(okMsg); }, fallback);
+    } else fallback();
+  }
+  function openShareModal() {
+    var appUrl = $('share-app-url');
+    var ghUrl = $('share-github-url');
+    var st = $('share-status');
+    if (appUrl) appUrl.value = APP_SHARE_URL;
+    if (ghUrl) ghUrl.value = APP_GITHUB_URL;
+    if (st) st.textContent = '';
+    $('share-modal').classList.remove('hidden');
+  }
+  function shareToSystem() {
+    var st = $('share-status');
+    var data = { title: SHARE_TITLE, text: SHARE_TEXT, url: APP_SHARE_URL };
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+      navigator.share(data).then(function () {
+        if (st) st.textContent = '已调起系统分享，可选择微信或好友发送。';
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        if (st) st.textContent = '当前环境无法直接分享，请复制下方地址发送给好友。';
+      });
+    } else {
+      if (st) st.textContent = '当前浏览器不支持直接分享，请复制下方地址，在微信中粘贴发送给好友。';
+    }
   }
 
   /* ---------- 滚轮日期选择器 ---------- */
@@ -1355,6 +1403,10 @@
   function bind() {
     $('btn-input-back').onclick = goBack;
     $('btn-goto-cases').onclick = function () { state.currentCaseId = null; showView('cases'); };
+    $('btn-share-app').onclick = openShareModal;
+    $('btn-share-system').onclick = shareToSystem;
+    $('btn-share-copy-app').onclick = function () { copyToClipboard(APP_SHARE_URL, '软件地址已复制'); };
+    $('btn-share-copy-github').onclick = function () { copyToClipboard(APP_GITHUB_URL, 'GitHub 地址已复制'); };
     $('btn-result-back').onclick = goBack;
     $('btn-result-to-input').onclick = function () {
       // 返回输入页保留刚输入的日期时间，只清关联避免覆盖

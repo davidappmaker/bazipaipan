@@ -24,7 +24,10 @@
     <header class="navbar">
       <button class="nav-btn nav-left" id="btn-input-back">返回</button>
       <h1 class="nav-title">八字排盘</h1>
-      <button class="nav-btn nav-right" id="btn-goto-cases">命例</button>
+      <div class="nav-right-actions">
+        <button class="nav-btn" id="btn-share-app">分享</button>
+        <button class="nav-btn" id="btn-goto-cases">命例</button>
+      </div>
     </header>
 
     <main class="page page-input">
@@ -339,6 +342,34 @@
         <button type="button" class="tool-btn" id="btn-export-clear">清空</button>
       </div>
       <div class="export-list" id="export-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 分享软件弹层 ============ -->
+<div class="modal hidden" id="share-modal">
+  <div class="modal-backdrop" data-close="share-modal"></div>
+  <div class="sheet">
+    <div class="sheet-head">
+      <button type="button" class="sheet-btn" data-close="share-modal">关闭</button>
+      <strong>分享软件</strong>
+      <span class="share-head-space"></span>
+    </div>
+    <div class="sheet-body">
+      <p class="sheet-note" style="margin-top:0">把「八字排盘」推荐给好友，对方用浏览器打开后即可添加到桌面离线使用。命例数据只保存在本机，不会随分享上传。</p>
+      <button type="button" class="action-button share-main-btn" id="btn-share-system">分享到微信 / 其他应用</button>
+      <p class="share-status" id="share-status"></p>
+      <div class="share-block">
+        <label class="sheet-label" for="share-app-url">软件在线地址</label>
+        <input type="text" id="share-app-url" class="picker-input share-url" readonly>
+        <button type="button" class="footer-btn" id="btn-share-copy-app">复制软件地址</button>
+      </div>
+      <div class="share-block">
+        <label class="sheet-label" for="share-github-url">GitHub 仓库地址</label>
+        <input type="text" id="share-github-url" class="picker-input share-url" readonly>
+        <button type="button" class="footer-btn primary" id="btn-share-copy-github">一键复制 GitHub 地址</button>
+      </div>
+      <p class="sheet-note">微信内分享：复制上面地址直接发给好友；在微信中可点右上角「…」转发，系统分享面板中也可直接选择微信。</p>
     </div>
   </div>
 </div>
