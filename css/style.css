@@ -969,9 +969,21 @@ html, body {
   padding: 10px 12px;
   background: #eef4ff;
   border-radius: 6px;
+}
+.cv-row { display: flex; align-items: baseline; gap: 8px; line-height: 1.9; }
+.cv-tag {
+  flex: 0 0 72px;
+  text-align: right;
+  font-size: 12px;
+  color: #666;
+  white-space: nowrap;
+}
+.cv-val {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 13px;
+  font-weight: 600;
   color: var(--blue-deep);
-  line-height: 1.7;
 }
 .smart-status {
   margin-top: 10px;

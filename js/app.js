@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v53';
+  var APP_VERSION = 'v54';
   var APP_DATE = '2027-01-01';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -562,16 +562,22 @@
     var info = resolveSmartText(text);
     if (info.error) { el.classList.add('hidden'); return; }
     var time = pad(info.hour) + ':' + pad(info.minute);
-    var s;
+    var suffix = info.shichen ? '（' + info.shichen + '时）' : '';
+    var rows;
     if (info.cal === 'lunar') {
-      s = '识别为农历：' + info.y + '年' + lunarMonthLabel(info.y, info.mo) + info.day + '日 ' + time
-        + '<br>对应新历：' + info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time;
+      rows = [
+        ['识别为农历', info.y + '年' + lunarMonthLabel(info.y, info.mo) + info.day + '日 ' + time],
+        ['对应新历', info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time + suffix]
+      ];
     } else {
-      s = '识别为新历：' + info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time
-        + '<br>对应农历：' + info.lunar.getYear() + '年' + lunarMonthLabel(info.lunar.getYear(), info.lunar.getMonth()) + info.lunar.getDay() + '日 ' + time;
+      rows = [
+        ['识别为新历', info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time],
+        ['对应农历', info.lunar.getYear() + '年' + lunarMonthLabel(info.lunar.getYear(), info.lunar.getMonth()) + info.lunar.getDay() + '日 ' + time + suffix]
+      ];
     }
-    if (info.shichen) s += '（' + info.shichen + '时）';
-    el.innerHTML = s;
+    el.innerHTML = rows.map(function (r) {
+      return '<div class="cv-row"><span class="cv-tag">' + esc(r[0]) + '</span><span class="cv-val">' + esc(r[1]) + '</span></div>';
+    }).join('');
     el.classList.remove('hidden');
   }
 
@@ -671,8 +677,7 @@
     var idx = typeof st.baziIdx === 'number' ? st.baziIdx : -1;
     var from = activeViewName();
     if (idx < 0) {
-      // 没有标记的记录：保持当前页，补回状态，避免直接退出；智能输入态则退回主界面
-      if (from === 'smart') { setView('input'); syncInputUI(); }
+      // 没有标记的记录：保持当前页，补回状态，避免直接退出
       var keepIdx = navStack.length - 1;
       try { history.pushState(navState(keepIdx, navStack[keepIdx]), ''); } catch (err) {}
       return;
@@ -700,11 +705,6 @@
 
   // 返回上一页：按当前视图决定去向，供返回按钮、边缘右滑手势与系统返回共用
   function goBack() {
-    if (activeViewName() === 'smart') {
-      setView('input');
-      syncInputUI();
-      return true;
-    }
     if (navStack.length > 1) {
       history.back(); // 由 popstate 统一处理，确保视图栈与浏览器历史同步
       return true;
@@ -1369,10 +1369,13 @@
     };
 
     $('btn-pick-datetime').onclick = function () { unlockAudio(); openPicker(); };
-    // 智能输入只是输入页的一个输入态，不压入浏览器历史，确保排盘后返回一律回到主界面
-    $('btn-quick-voice').onclick = function () { setView('smart'); };
+    $('btn-quick-voice').onclick = function () { showView('smart'); };
 
-    $('btn-smart-back').onclick = function () { setView('input'); syncInputUI(); };
+    $('btn-smart-back').onclick = function () { goBack(); };
+    $('btn-smart-home').onclick = function () {
+      if (navStack.length > 1) goBack();
+      else { setView('input'); syncInputUI(); }
+    };
     $('btn-smart-clear').onclick = function () {
       $('smart-text').value = '';
       $('smart-convert').classList.add('hidden');
