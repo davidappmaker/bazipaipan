@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v49';
+  var APP_VERSION = 'v50';
   var APP_DATE = '2027-01-01';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -465,7 +465,10 @@
     document.querySelectorAll('.cal-tab').forEach(function (b) {
       b.classList.toggle('selected', b.dataset.cal === picker.cal);
     });
+    var dtSheet = $('datetime-modal').querySelector('.sheet');
+    if (dtSheet) dtSheet.style.animation = '';
     $('datetime-modal').classList.remove('hidden');
+    syncModalViewport();
     $('dt-voice-bar').classList.toggle('hidden', !picker.parseMode);
     $('voice-status').classList.toggle('hidden', !picker.parseMode);
     renderAllWheels();
@@ -503,6 +506,25 @@
     updatePickerPreview();
     tickSound();
     tickVibration();
+  }
+
+  /* ---------- iOS 键盘 / 输入法听写面板视口适配 ---------- */
+  // 键盘弹出时让弹层贴合 visualViewport 底部，避免页面被顶高或反复抖动
+  function syncModalViewport() {
+    var modal = document.querySelector('.modal:not(.hidden)');
+    var vv = window.visualViewport;
+    if (!modal || !vv) return;
+    modal.style.top = Math.max(0, vv.offsetTop || 0) + 'px';
+    modal.style.height = vv.height + 'px';
+    modal.style.bottom = 'auto';
+  }
+
+  function clearModalViewport() {
+    document.querySelectorAll('.modal').forEach(function (m) {
+      m.style.top = '';
+      m.style.height = '';
+      m.style.bottom = '';
+    });
   }
 
   /* ---------- 文本日期时间识别与自动填入（配合输入法语音输入） ---------- */
@@ -1131,7 +1153,8 @@
     }
     $('remark-input').value = current;
     $('remark-modal').classList.remove('hidden');
-    setTimeout(function () { $('remark-input').focus(); }, 50);
+    syncModalViewport();
+    setTimeout(function () { $('remark-input').focus(); }, 220);
   }
 
   function saveRemark() {
@@ -1332,7 +1355,7 @@
     };
 
     $('btn-pick-datetime').onclick = function () { unlockAudio(); openPicker(false); };
-    $('btn-quick-voice').onclick = function () { unlockAudio(); openPicker(true); $('voice-text').focus(); };
+    $('btn-quick-voice').onclick = function () { unlockAudio(); openPicker(true); };
     $('btn-voice-apply').onclick = function () {
       var txt = $('voice-text').value.trim();
       if (!txt) { setVoiceStatus('请先输入日期时间', 'err'); return; }
@@ -1346,6 +1369,22 @@
     $('voice-text').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); $('btn-voice-apply').click(); }
     });
+    $('voice-text').addEventListener('focus', function () {
+      // 键盘弹出时禁用 sheet 上滑动画，避免 iOS 合成层与听写面板冲突
+      var sheet = $('datetime-modal').querySelector('.sheet');
+      if (sheet) sheet.style.animation = 'none';
+      syncModalViewport();
+      setTimeout(syncModalViewport, 80);
+      setTimeout(syncModalViewport, 260);
+    });
+    $('voice-text').addEventListener('blur', function () {
+      // 不在此恢复上滑动画或还原弹层高度，避免失焦瞬间弹层跳动、点不中确认
+    });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncModalViewport);
+      window.visualViewport.addEventListener('scroll', syncModalViewport);
+    }
+    window.addEventListener('resize', syncModalViewport);
     document.querySelectorAll('.cal-tab').forEach(function (b) {
       b.onclick = function () { switchCalendar(this.dataset.cal); };
     });
@@ -1407,6 +1446,7 @@
       state.time = pad(s.hour) + ':' + pad(s.minute);
       syncInputUI();
       $('datetime-modal').classList.add('hidden');
+      clearModalViewport();
       calculate();
     };
 
@@ -1586,7 +1626,7 @@
 
     document.addEventListener('click', function (e) {
       var close = e.target.closest('[data-close]');
-      if (close) { $(close.dataset.close).classList.add('hidden'); return; }
+      if (close) { $(close.dataset.close).classList.add('hidden'); clearModalViewport(); return; }
       var gsTrigger = e.target.closest('#guansha-trigger');
       if (gsTrigger) {
         var gsMenu = $('guansha-menu');
@@ -1707,6 +1747,9 @@
       if (e.touches.length !== 1) return;
       var t = e.touches[0];
       if (t.clientX > EDGE) { blocked = false; return; }
+      // 输入框聚焦（含系统语音听写）时不拦截触摸，避免与键盘/听写面板手势冲突
+      var ae = document.activeElement;
+      if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) { blocked = false; active = false; return; }
       // 弹层打开时：接管手势但不返回，避免触发浏览器级边缘滑动导航
       if (anyModalOpen()) { blocked = true; active = false; return; }
       // 不在可横向滚动的表格内开始，避免与表格滑动冲突
