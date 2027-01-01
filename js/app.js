@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v50';
+  var APP_VERSION = 'v51';
   var APP_DATE = '2027-01-01';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -164,7 +164,7 @@
   var feedbackPrefs = loadFeedback();
   var picker = {
     cal: 'solar', year: 2026, month: 1, day: 1, hour: 0, minute: 0,
-    sound: feedbackPrefs.sound, vibrate: feedbackPrefs.vibrate, parseMode: false,
+    sound: feedbackPrefs.sound, vibrate: feedbackPrefs.vibrate,
     timers: {}, verifyTimers: {}, touching: {}, pendingRefresh: {}
   };
   var audioCtx = null;
@@ -445,9 +445,8 @@
     scheduleSnap(col, key);
   }
 
-  function openPicker(showParse) {
+  function openPicker() {
     resetWheelTimers();
-    picker.parseMode = !!showParse;
     var d = state.date.split('-');
     var t = state.time.split(':');
     var solar = {
@@ -465,15 +464,9 @@
     document.querySelectorAll('.cal-tab').forEach(function (b) {
       b.classList.toggle('selected', b.dataset.cal === picker.cal);
     });
-    var dtSheet = $('datetime-modal').querySelector('.sheet');
-    if (dtSheet) dtSheet.style.animation = '';
     $('datetime-modal').classList.remove('hidden');
-    syncModalViewport();
-    $('dt-voice-bar').classList.toggle('hidden', !picker.parseMode);
-    $('voice-status').classList.toggle('hidden', !picker.parseMode);
     renderAllWheels();
     updatePickerPreview();
-    if (picker.parseMode) setVoiceStatus('可直接用输入法语音说出：农历八月初三申时、零晨1点、子时');
   }
 
   function switchCalendar(cal) {
@@ -508,89 +501,73 @@
     tickVibration();
   }
 
-  /* ---------- iOS 键盘 / 输入法听写面板视口适配 ---------- */
-  // 键盘弹出时让弹层贴合 visualViewport 底部，避免页面被顶高或反复抖动
-  function syncModalViewport() {
-    var modal = document.querySelector('.modal:not(.hidden)');
-    var vv = window.visualViewport;
-    if (!modal || !vv) return;
-    modal.style.top = Math.max(0, vv.offsetTop || 0) + 'px';
-    modal.style.height = vv.height + 'px';
-    modal.style.bottom = 'auto';
-  }
+  /* ---------- 智能输入页：文本识别并直接排盘（配合输入法语音输入） ---------- */
+  var SMART_HINT = '支持公历/农历、早上/下午/凌晨、申时/子时等时辰。';
 
-  function clearModalViewport() {
-    document.querySelectorAll('.modal').forEach(function (m) {
-      m.style.top = '';
-      m.style.height = '';
-      m.style.bottom = '';
-    });
-  }
-
-  /* ---------- 文本日期时间识别与自动填入（配合输入法语音输入） ---------- */
-  function setVoiceStatus(msg, cls) {
-    var el = $('voice-status');
+  function setSmartStatus(msg, cls) {
+    var el = $('smart-status');
     if (!el) return;
     el.textContent = msg;
-    el.className = 'voice-status' + (cls ? ' ' + cls : '');
+    el.className = 'smart-status' + (cls ? ' ' + cls : '');
   }
 
-  function lunarMonthExists(year, month) {
-    var months = lunarMonthsOf(year);
-    for (var i = 0; i < months.length; i++) if (months[i].value === month) return true;
-    return false;
-  }
-
-  function applyVoiceText(text) {
-    var p = VoiceDate.parse(text, picker.cal);
+  function applySmartText(text) {
+    var p = VoiceDate.parse(text, state.calendar);
     if (!p) {
-      setVoiceStatus('没识别出日期或时间，请检查输入，如「农历八月初三申时」', 'err');
+      setSmartStatus('没识别出日期或时间，请参照下方示例重新输入', 'err');
       return false;
     }
+    var d = state.date.split('-');
+    var t = state.time.split(':');
+    var solarNow = {
+      year: parseInt(d[0], 10), month: parseInt(d[1], 10), day: parseInt(d[2], 10),
+      hour: parseInt(t[0], 10), minute: parseInt(t[1], 10)
+    };
+    var base = solarToPicker(solarNow, p.cal);
+    var y = p.year != null ? p.year : base.year;
+    var mo = p.month != null ? p.month : base.month;
+    var day = p.day != null ? p.day : base.day;
+    var hour = p.hour != null ? p.hour : base.hour;
+    var minute = p.minute != null ? p.minute : base.minute;
+
+    var solar;
     if (p.cal === 'lunar') {
-      var y = p.year != null ? p.year : picker.year;
-      var m = p.month != null ? p.month : picker.month;
-      if (!lunarMonthExists(y, m)) {
-        setVoiceStatus(y + '年没有' + (m < 0 ? '闰' : '') + Math.abs(m) + '月，请换个年份或月份', 'err');
+      var months = lunarMonthsOf(y);
+      var found = false;
+      for (var i = 0; i < months.length; i++) if (months[i].value === mo) found = true;
+      if (!found) {
+        setSmartStatus(y + '年没有' + (mo < 0 ? '闰' : '') + Math.abs(mo) + '月，请换个年份或月份', 'err');
+        return false;
+      }
+      if (day < 1 || day > monthDays('lunar', y, mo)) {
+        setSmartStatus('农历日期不存在，请检查年月日', 'err');
+        return false;
+      }
+      solar = Lunar.fromYmd(y, mo, day).getSolar();
+    } else {
+      solar = { year: y, month: mo, day: day };
+      var chk = new Date(solar.year, solar.month - 1, solar.day);
+      if (chk.getFullYear() !== solar.year || chk.getMonth() !== solar.month - 1 || chk.getDate() !== solar.day) {
+        setSmartStatus('公历日期不存在，请检查年月日', 'err');
         return false;
       }
     }
-    picker.cal = p.cal;
-    if (p.year != null) picker.year = p.year;
-    if (p.month != null) picker.month = p.month;
-    if (p.day != null) picker.day = p.day;
-    if (p.hour != null) picker.hour = p.hour;
-    if (p.minute != null) picker.minute = p.minute;
-    clampPicker();
-    resetWheelTimers();
-    picker.applying = true;
-    document.querySelectorAll('.cal-tab').forEach(function (b) {
-      b.classList.toggle('selected', b.dataset.cal === picker.cal);
-    });
-    renderAllWheels(true);
-    updatePickerPreview();
-    setTimeout(function () { picker.applying = false; }, 150);
-    tickSound();
-    tickVibration();
-
-    var label = (picker.cal === 'lunar' ? '农历' : '公历') + picker.year + '年';
-    if (picker.cal === 'lunar') {
-      var months = lunarMonthsOf(picker.year);
-      var mo = null;
-      for (var j = 0; j < months.length; j++) if (months[j].value === picker.month) mo = months[j];
-      label += (mo ? mo.label : picker.month + '月');
-    } else {
-      label += picker.month + '月';
-    }
-    label += picker.day + '日 ' + pad(picker.hour) + ':' + pad(picker.minute);
-    if (p.shichen) label += '（' + p.shichen + '时）';
-    setVoiceStatus('已填入 ' + label, 'ok');
+    state.calendar = p.cal;
+    state.displayDate = {
+      year: p.cal === 'lunar' ? y : solar.year,
+      month: p.cal === 'lunar' ? mo : solar.month,
+      day: p.cal === 'lunar' ? day : solar.day,
+      hour: hour, minute: minute
+    };
+    state.date = solar.year + '-' + pad(solar.month) + '-' + pad(solar.day);
+    state.time = pad(hour) + ':' + pad(minute);
+    syncInputUI();
     return true;
   }
 
   // 视图切换只改 DOM，不碰浏览器历史
   function setView(name) {
-    ['input', 'result', 'cases'].forEach(function (v) {
+    ['input', 'smart', 'result', 'cases'].forEach(function (v) {
       $('view-' + v).classList.toggle('active', v === name);
     });
     if (name === 'cases') renderCases();
@@ -605,6 +582,7 @@
 
   // 视图栈：与浏览器历史一一对应，安卓系统返回手势/返回键会触发 popstate 在应用内后退，而不是直接退出
   var navStack = ['input'];
+  var pendingSmartCalculate = false;
 
   // 前进式切换视图：入栈并压入一条浏览器历史
   function showView(name) {
@@ -629,7 +607,9 @@
         } catch (e) {}
       }
     } else if (to === 'input') {
-      if (from === 'cases') {
+      if (from === 'smart') {
+        syncInputUI();
+      } else if (from === 'cases') {
         // 从命例页回到主界面：清空上一次的姓名与备注，时间恢复默认农历
         resetForNewCase();
       } else if (from === 'result') {
@@ -682,6 +662,10 @@
     if (to === from) return;
     applyBackEffects(from, to);
     setView(to);
+    if (pendingSmartCalculate && to === 'input') {
+      pendingSmartCalculate = false;
+      calculate();
+    }
     // 回到最底层的根记录后补回 guard 哨兵，保证下一次返回仍由应用接管
     if (idx === 0 && !st.guard && navStack.length === 1) {
       try { history.pushState(navState(0, 'input'), ''); } catch (err) {}
@@ -1153,8 +1137,7 @@
     }
     $('remark-input').value = current;
     $('remark-modal').classList.remove('hidden');
-    syncModalViewport();
-    setTimeout(function () { $('remark-input').focus(); }, 220);
+    setTimeout(function () { $('remark-input').focus(); }, 50);
   }
 
   function saveRemark() {
@@ -1354,37 +1337,31 @@
       syncInputUI();
     };
 
-    $('btn-pick-datetime').onclick = function () { unlockAudio(); openPicker(false); };
-    $('btn-quick-voice').onclick = function () { unlockAudio(); openPicker(true); };
-    $('btn-voice-apply').onclick = function () {
-      var txt = $('voice-text').value.trim();
-      if (!txt) { setVoiceStatus('请先输入日期时间', 'err'); return; }
-      applyVoiceText(txt);
+    $('btn-pick-datetime').onclick = function () { unlockAudio(); openPicker(); };
+    $('btn-quick-voice').onclick = function () { showView('smart'); };
+
+    $('btn-smart-back').onclick = function () { goBack(); };
+    $('btn-smart-clear').onclick = function () {
+      $('smart-text').value = '';
+      setSmartStatus(SMART_HINT);
+      $('smart-text').focus();
     };
-    $('btn-voice-clear').onclick = function () {
-      $('voice-text').value = '';
-      setVoiceStatus('可直接用输入法语音说出：农历八月初三申时、零晨1点、子时');
-      $('voice-text').focus();
-    };
-    $('voice-text').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); $('btn-voice-apply').click(); }
-    });
-    $('voice-text').addEventListener('focus', function () {
-      // 键盘弹出时禁用 sheet 上滑动画，避免 iOS 合成层与听写面板冲突
-      var sheet = $('datetime-modal').querySelector('.sheet');
-      if (sheet) sheet.style.animation = 'none';
-      syncModalViewport();
-      setTimeout(syncModalViewport, 80);
-      setTimeout(syncModalViewport, 260);
-    });
-    $('voice-text').addEventListener('blur', function () {
-      // 不在此恢复上滑动画或还原弹层高度，避免失焦瞬间弹层跳动、点不中确认
-    });
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', syncModalViewport);
-      window.visualViewport.addEventListener('scroll', syncModalViewport);
+    function smartSubmit() {
+      var txt = $('smart-text').value.trim();
+      if (!txt) { setSmartStatus('请先输入日期时间', 'err'); return; }
+      if (!applySmartText(txt)) return;
+      // 智能输入页只是临时入口：先退回输入页再排盘，让结果页返回时直接回到输入页
+      if (navStack[navStack.length - 1] === 'smart') {
+        pendingSmartCalculate = true;
+        history.back();
+      } else {
+        calculate();
+      }
     }
-    window.addEventListener('resize', syncModalViewport);
+    $('btn-smart-apply').onclick = smartSubmit;
+    $('smart-text').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); smartSubmit(); }
+    });
     document.querySelectorAll('.cal-tab').forEach(function (b) {
       b.onclick = function () { switchCalendar(this.dataset.cal); };
     });
@@ -1422,11 +1399,6 @@
       }
     });
     $('btn-datetime-confirm').onclick = function () {
-      // 智能输入模式：确认时若文本框有内容，先自动识别填入，识别失败则留在弹层提示
-      if (picker.parseMode) {
-        var typed = $('voice-text').value.trim();
-        if (typed && !applyVoiceText(typed)) return;
-      }
       // 以每列当前实际停在的格子为准，避免滚动事件滞后导致刚选的年份没被应用
       ['year', 'month', 'day', 'hour', 'minute'].forEach(function (key) {
         var col = document.querySelector('.wheel-col[data-key="' + key + '"]');
@@ -1446,7 +1418,6 @@
       state.time = pad(s.hour) + ':' + pad(s.minute);
       syncInputUI();
       $('datetime-modal').classList.add('hidden');
-      clearModalViewport();
       calculate();
     };
 
@@ -1626,7 +1597,7 @@
 
     document.addEventListener('click', function (e) {
       var close = e.target.closest('[data-close]');
-      if (close) { $(close.dataset.close).classList.add('hidden'); clearModalViewport(); return; }
+      if (close) { $(close.dataset.close).classList.add('hidden'); return; }
       var gsTrigger = e.target.closest('#guansha-trigger');
       if (gsTrigger) {
         var gsMenu = $('guansha-menu');
@@ -1747,9 +1718,6 @@
       if (e.touches.length !== 1) return;
       var t = e.touches[0];
       if (t.clientX > EDGE) { blocked = false; return; }
-      // 输入框聚焦（含系统语音听写）时不拦截触摸，避免与键盘/听写面板手势冲突
-      var ae = document.activeElement;
-      if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) { blocked = false; active = false; return; }
       // 弹层打开时：接管手势但不返回，避免触发浏览器级边缘滑动导航
       if (anyModalOpen()) { blocked = true; active = false; return; }
       // 不在可横向滚动的表格内开始，避免与表格滑动冲突

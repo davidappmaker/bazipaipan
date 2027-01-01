@@ -24,8 +24,6 @@ html, body {
   margin: 0;
   padding: 0;
   height: 100%;
-  overflow: hidden;
-  overscroll-behavior: none;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   color: var(--text);
   background: #e9e9eb;
@@ -791,15 +789,13 @@ html, body {
 .empty-state .empty-sub { font-size: 13px; color: #aaa; margin-bottom: 24px; }
 
 /* ---------- 弹层 ---------- */
-.modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+.modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
 .modal.hidden, .hidden { display: none !important; }
 .modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.4); }
 .sheet {
   position: relative;
   width: 100%;
   max-width: 540px;
-  max-height: 100%;
-  overflow-y: auto;
   background: #fff;
   border-radius: 14px 14px 0 0;
   padding-bottom: env(safe-area-inset-bottom);
@@ -956,46 +952,40 @@ html, body {
   white-space: nowrap;
 }
 .dt-now-btn:active { background: #dce9ff; }
-.dt-voice-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 14px 4px;
-}
-.voice-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid #dcdce0;
-  border-radius: 6px;
-  font-family: inherit;
+/* ---------- 智能输入页 ---------- */
+.page-smart { background: var(--page-bg); }
+.smart-input { font-size: 16px; }
+.smart-tip {
+  margin: 8px 2px 0;
   font-size: 13px;
-  color: #222;
-  background: #fff;
-}
-.voice-apply,
-.voice-clear {
-  flex: 0 0 auto;
-  border: 0;
-  border-radius: 6px;
-  padding: 7px 10px;
-  font-family: inherit;
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.voice-apply { background: var(--gan-color); color: #fff; }
-.voice-clear { background: #e9e9eb; color: #555; }
-.voice-clear:active { background: #dcdce0; }
-.voice-status {
-  padding: 0 14px 6px;
-  font-size: 12px;
   color: #888;
-  min-height: 18px;
+  line-height: 1.6;
 }
-.voice-status.ok { color: #2e7d32; }
-.voice-status.err { color: #c62828; }
+.smart-actions { display: flex; gap: 10px; margin-top: 18px; }
+.smart-actions .action-button { flex: 1 1 auto; }
+.smart-actions .footer-btn { flex: 0 0 88px; }
+.smart-status {
+  margin-top: 14px;
+  padding: 10px 12px;
+  background: #f6f7f9;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #666;
+  line-height: 1.6;
+}
+.smart-status.ok { color: #2e7d32; background: #eef8f0; }
+.smart-status.err { color: #c62828; background: #fef2f2; }
+.smart-examples {
+  margin-top: 22px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  font-size: 13px;
+  color: #777;
+  line-height: 1.9;
+}
+.smart-examples p { margin: 0 0 4px; font-weight: 600; color: #555; }
+.smart-examples ul { margin: 0; padding-left: 18px; }
 .wheel-wrap {
   position: relative;
   height: 220px;
