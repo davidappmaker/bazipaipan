@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v59';
+  var APP_VERSION = 'v60';
   var APP_DATE = '2027-01-01';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -509,7 +509,7 @@
   }
 
   /* ---------- 智能输入页：文本识别、对应历法对照与排盘 ---------- */
-  var SMART_HINT = '支持公历/农历、两位年份（88年/01年）、早上/下午/凌晨、申时/子时等时辰。';
+  var SMART_HINT = '未写历法默认农历；支持新历/农历、两位年份（88年/01年）、早上/下午/凌晨、申时/子时等时辰。';
 
   function setSmartStatus(msg, cls) {
     var el = $('smart-status');
@@ -525,7 +525,7 @@
   }
 
   function resolveSmartText(text) {
-    var p = VoiceDate.parse(text, state.calendar);
+    var p = VoiceDate.parse(text, 'lunar');
     if (!p) return { error: '没识别出日期或时间，请参照下方示例重新输入' };
     var d = state.date.split('-');
     var t = state.time.split(':');

@@ -75,19 +75,15 @@
       hour: null, minute: null, shichen: null, period: null, raw: String(text)
     };
 
-    // 1. 历法
+    // 1. 历法：只有明确写了「新历/公历/阳历/公元」才按新历，其余一律默认农历（安卓与苹果一致）
     var hasLunarWord = /农历/.test(t);
     var hasSolarWord = /公历/.test(t);
-    var lunarFeature = /初[一二两三四五六七八九十]|廿|卅|闰|正月|冬月|腊月/.test(t);
-    var solarFeature = /\d{4}年\d{1,2}月|\d{1,2}月\d{1,2}[日号]|[零〇一二两三四五六七八九]{4}年|(?:\d{2}|[零〇一二两三四五六七八九]{2})年\d{1,2}月/.test(t);
     if (hasLunarWord && !hasSolarWord) out.cal = 'lunar';
     else if (hasSolarWord && !hasLunarWord) out.cal = 'solar';
     else if (hasSolarWord && hasLunarWord) {
       // 同时出现时以先出现者为准
       out.cal = t.indexOf('公历') < t.indexOf('农历') ? 'solar' : 'lunar';
-    } else if (lunarFeature && !solarFeature) out.cal = 'lunar';
-    else if (solarFeature) out.cal = 'solar';
-    else out.cal = currentCal === 'lunar' ? 'lunar' : 'solar';
+    } else out.cal = 'lunar';
     var isLunar = out.cal === 'lunar';
 
     // 2. 年份：四位数字/四位中文数字，或两位数字/两位中文数字（88年→1988，01年→2001）
