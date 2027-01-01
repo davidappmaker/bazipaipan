@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v54';
+  var APP_VERSION = 'v55';
   var APP_DATE = '2027-01-01';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -566,13 +566,13 @@
     var rows;
     if (info.cal === 'lunar') {
       rows = [
-        ['识别为农历', info.y + '年' + lunarMonthLabel(info.y, info.mo) + info.day + '日 ' + time],
-        ['对应新历', info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time + suffix]
+        ['农历', info.y + '年' + lunarMonthLabel(info.y, info.mo) + info.day + '日 ' + time],
+        ['新历', info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time + suffix]
       ];
     } else {
       rows = [
-        ['识别为新历', info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time],
-        ['对应农历', info.lunar.getYear() + '年' + lunarMonthLabel(info.lunar.getYear(), info.lunar.getMonth()) + info.lunar.getDay() + '日 ' + time + suffix]
+        ['新历', info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time],
+        ['农历', info.lunar.getYear() + '年' + lunarMonthLabel(info.lunar.getYear(), info.lunar.getMonth()) + info.lunar.getDay() + '日 ' + time + suffix]
       ];
     }
     el.innerHTML = rows.map(function (r) {

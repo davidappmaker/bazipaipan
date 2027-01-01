@@ -970,18 +970,18 @@ html, body {
   background: #eef4ff;
   border-radius: 6px;
 }
-.cv-row { display: flex; align-items: baseline; gap: 8px; line-height: 1.9; }
+.cv-row { display: flex; align-items: baseline; gap: 10px; line-height: 1.9; }
 .cv-tag {
-  flex: 0 0 72px;
+  flex: 0 0 44px;
   text-align: right;
-  font-size: 12px;
+  font-size: 16px;
   color: #666;
   white-space: nowrap;
 }
 .cv-val {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--blue-deep);
 }
