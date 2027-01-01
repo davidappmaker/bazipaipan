@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v57';
+  var APP_VERSION = 'v58';
   var APP_DATE = '2027-01-01';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -570,20 +570,25 @@
     if (info.error) { el.classList.add('hidden'); return; }
     var time = pad(info.hour) + ':' + pad(info.minute);
     var suffix = info.shichen ? '（' + info.shichen + '时）' : '';
+    // 按「年 / 月 / 日 / 时间」分列，两行同列起始 x 完全一致
     var rows;
     if (info.cal === 'lunar') {
       rows = [
-        ['农历', info.y + '年' + lunarMonthLabel(info.y, info.mo) + lunarDayLabel(info.day) + '日 ' + time],
-        ['新历', info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time + suffix]
+        ['农历', info.y + '年', lunarMonthLabel(info.y, info.mo), lunarDayLabel(info.day) + '日', time],
+        ['新历', info.solar.year + '年', info.solar.month + '月', info.solar.day + '日', time + suffix]
       ];
     } else {
       rows = [
-        ['新历', info.solar.year + '年' + info.solar.month + '月' + info.solar.day + '日 ' + time],
-        ['农历', info.lunar.getYear() + '年' + lunarMonthLabel(info.lunar.getYear(), info.lunar.getMonth()) + lunarDayLabel(info.lunar.getDay()) + '日 ' + time + suffix]
+        ['新历', info.solar.year + '年', info.solar.month + '月', info.solar.day + '日', time],
+        ['农历', info.lunar.getYear() + '年', lunarMonthLabel(info.lunar.getYear(), info.lunar.getMonth()), lunarDayLabel(info.lunar.getDay()) + '日', time + suffix]
       ];
     }
     el.innerHTML = rows.map(function (r) {
-      return '<div class="cv-row"><span class="cv-tag">' + esc(r[0]) + '</span><span class="cv-val">' + esc(r[1]) + '</span></div>';
+      return '<div class="cv-row"><span class="cv-tag">' + esc(r[0]) + '</span>'
+        + '<span class="cv-cell cv-year">' + esc(r[1]) + '</span>'
+        + '<span class="cv-cell cv-month">' + esc(r[2]) + '</span>'
+        + '<span class="cv-cell cv-day">' + esc(r[3]) + '</span>'
+        + '<span class="cv-cell cv-time">' + esc(r[4]) + '</span></div>';
     }).join('');
     el.classList.remove('hidden');
   }

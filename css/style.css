@@ -970,20 +970,29 @@ html, body {
   background: #eef4ff;
   border-radius: 6px;
 }
-.cv-row { display: flex; align-items: baseline; gap: 10px; line-height: 1.9; }
+.cv-row {
+  display: grid;
+  grid-template-columns: 36px 54px 50px 50px 1fr;
+  column-gap: 4px;
+  align-items: baseline;
+  line-height: 1.9;
+}
 .cv-tag {
-  flex: 0 0 44px;
   text-align: right;
   font-size: 16px;
   color: #666;
   white-space: nowrap;
 }
-.cv-val {
-  flex: 1 1 auto;
-  min-width: 0;
+.cv-cell {
   font-size: 16px;
   font-weight: 600;
   color: var(--blue-deep);
+  white-space: nowrap;
+}
+.cv-time { font-weight: 600; }
+@media (max-width: 350px) {
+  .cv-row { grid-template-columns: 34px 52px 48px 48px 1fr; column-gap: 2px; }
+  .cv-time { white-space: normal; }
 }
 .smart-status {
   margin-top: 10px;
