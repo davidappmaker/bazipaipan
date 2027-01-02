@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v63';
+  var APP_VERSION = 'v64';
   var APP_DATE = '2027-01-02';
   var APP_SHARE_URL = 'https://davidappmaker.github.io/bazipaipan/';
   var APP_GITHUB_URL = 'https://github.com/davidappmaker/bazipaipan';
@@ -790,8 +790,12 @@
     document.querySelectorAll('.gender-option').forEach(function (b) {
       b.classList.toggle('selected', Number(b.dataset.gender) === state.gender);
     });
-    $('switch-save').classList.toggle('on', state.save);
-    $('switch-save').setAttribute('aria-checked', state.save ? 'true' : 'false');
+    ['switch-save', 'smart-switch-save'].forEach(function (id) {
+      var sw = $(id);
+      if (!sw) return;
+      sw.classList.toggle('on', state.save);
+      sw.setAttribute('aria-checked', state.save ? 'true' : 'false');
+    });
   }
 
   function currentInput() {
@@ -1460,6 +1464,10 @@
     });
 
     $('switch-save').onclick = function () {
+      state.save = !state.save;
+      syncInputUI();
+    };
+    $('smart-switch-save').onclick = function () {
       state.save = !state.save;
       syncInputUI();
     };

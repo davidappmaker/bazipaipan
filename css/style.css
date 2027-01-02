@@ -964,6 +964,14 @@ html, body {
 .page-smart { background: var(--page-bg); }
 .smart-input { font-size: 16px; }
 #smart-gender-switch { margin-left: auto; }
+.smart-options-row { gap: 10px; }
+.smart-options-row .switch-wrap { margin-left: 4px; gap: 6px; }
+.smart-options-row .switch-label { font-size: 15px; white-space: nowrap; }
+@media (max-width: 350px) {
+  .smart-options-row { gap: 6px; }
+  .smart-options-row .gender-option { padding: 5px 9px; }
+  .smart-options-row .switch-label { font-size: 14px; }
+}
 .smart-tip {
   margin: 8px 2px 0;
   font-size: 13px;
