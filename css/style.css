@@ -963,6 +963,7 @@ html, body {
 /* ---------- 智能输入页 ---------- */
 .page-smart { background: var(--page-bg); }
 .smart-input { font-size: 16px; }
+#smart-gender-switch { margin-left: auto; }
 .smart-tip {
   margin: 8px 2px 0;
   font-size: 13px;

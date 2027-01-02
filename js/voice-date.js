@@ -119,26 +119,32 @@
     }
     if (out.month == null) {
       m = t.match(/(\d{1,2})月/);
-      if (m) out.month = parseInt(m[1], 10);
+      if (m) {
+        out.month = parseInt(m[1], 10);
+        monthEnd = t.indexOf(m[0]) + m[0].length;
+      }
     }
     if (out.month == null) {
       m = t.match(new RegExp('(十[一二]|' + CN_MONTH_CHARS + ')月'));
-      if (m) out.month = cnToInt(m[1]);
+      if (m) {
+        out.month = cnToInt(m[1]);
+        monthEnd = t.indexOf(m[0]) + m[0].length;
+      }
     }
     if (out.month != null && (out.month < -12 || out.month > 12 || out.month === 0)) out.month = null;
 
-    // 4. 日期：农历「初X / 廿X / 三十」优先，其次带「日/号」的数字或中文数字
-    m = t.match(/(初[一二两三四五六七八九十]|廿[一二三四五六七八九]?|卅[一二]?|三十)[日号]?/);
+    // 4. 日期：农历「初X / 廿X / 三十」优先（初3 这种数字写法也支持），其次带「日/号」的数字或中文数字
+    m = t.match(/(初(?:[一二两三四五六七八九十]|\d{1,2})|廿[一二三四五六七八九]?|卅[一二]?|三十)[日号]?/);
     if (m) {
       var dRaw = m[1];
-      if (/^廿/.test(dRaw)) {
+      if (/^初/.test(dRaw)) {
+        out.day = cnToInt(dRaw.slice(1));
+      } else if (/^廿/.test(dRaw)) {
         out.day = 20 + (dRaw.length > 1 ? cnToInt(dRaw.slice(1)) : 0);
       } else if (/^卅/.test(dRaw)) {
         out.day = 30 + (dRaw.length > 1 ? cnToInt(dRaw.slice(1)) : 0);
-      } else if (dRaw === '三十') {
-        out.day = 30;
       } else {
-        out.day = cnToInt(dRaw.slice(1));
+        out.day = 30;
       }
     }
     if (out.day == null) {
@@ -149,10 +155,15 @@
       m = t.match(new RegExp('(' + CN_MONTH_CHARS + '{1,3})[日号]'));
       if (m) out.day = cnToInt(m[1]);
     }
-    // 农历「闰二月十五子时」这类没有「日」字的中文日
+    // 月份后没有「日/号」的写法：如「9月24」「9月24下午3点」「农历二月初三申时」
     if (out.day == null && monthEnd >= 0) {
-      m = t.slice(monthEnd).match(new RegExp('^(' + CN_MONTH_CHARS + '{1,3})(?![月点时])'));
-      if (m) out.day = cnToInt(m[1]);
+      var rest = t.slice(monthEnd);
+      m = rest.match(/^(\d{1,2})(?![月点时日号])/);
+      if (m) out.day = parseInt(m[1], 10);
+      else {
+        m = rest.match(new RegExp('^(' + CN_MONTH_CHARS + '{1,3})(?![月点时日号])'));
+        if (m) out.day = cnToInt(m[1]);
+      }
     }
     if (out.day != null && (out.day < 1 || out.day > 31)) out.day = null;
 

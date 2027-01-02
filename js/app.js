@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号 + 修改日期：每次更新都要改这两处；sw.js 的 CACHE_NAME 版本号需与 APP_VERSION 一致
-  var APP_VERSION = 'v61';
+  var APP_VERSION = 'v62';
   var APP_DATE = '2027-01-02';
   var APP_SHARE_URL = 'https://davidappmaker.github.io/bazipaipan/';
   var APP_GITHUB_URL = 'https://github.com/davidappmaker/bazipaipan';
@@ -1055,6 +1055,51 @@
       + '</div>';
   }
 
+  // 出生农历年（用于按流年推算虚岁）
+  function lunarBirthYearOf(r) {
+    try {
+      var parts = String((r.input && r.input.date) || '').split('-');
+      if (parts.length !== 3) return null;
+      var s = Solar.fromYmd(parseInt(parts[0], 10), parseInt(parts[1], 10), parseInt(parts[2], 10));
+      return s.getLunar().getYear();
+    } catch (e) { return null; }
+  }
+
+  // 太岁自定义下拉：与关煞一致，显示虚岁 + 流年 + 太岁名（结果加粗标红）
+  function taisuiRowHtml(r, year) {
+    if (!r || !r.minggong || !r.minggong.ganzhi) return '';
+    var range = taisuiYearRange(r);
+    if (!year || year < range.start || year > range.end) year = range.cur;
+    var info = Bazi.taiSuiForYear(r.minggong.ganzhi, year);
+    if (!info) return '';
+    var birthLunarYear = lunarBirthYearOf(r);
+    function xuOf(y) { return birthLunarYear ? (y - birthLunarYear + 1) : null; }
+    var curXu = xuOf(year);
+    var curLabel = (curXu != null ? '虚' + curXu + '岁 · ' : '') + year + ' ' + Bazi.ganzhiOfYear(year) + '年';
+    var items = [];
+    for (var y = range.start; y <= range.end; y++) {
+      var o = Bazi.taiSuiForYear(r.minggong.ganzhi, y);
+      if (!o) continue;
+      var x = xuOf(y);
+      items.push('<div class="gs-item ts-item' + (y === year ? ' selected' : '') + '" data-year="' + y + '" role="option" aria-selected="' + (y === year ? 'true' : 'false') + '">'
+        + '<span class="gs-prefix">' + (x != null ? '虚' + x + '岁 · ' : '') + y + ' ' + esc(Bazi.ganzhiOfYear(y)) + '年 · </span>'
+        + '<b class="gs-hot">' + esc(o.name) + '</b>'
+        + '</div>');
+    }
+    return '<div class="taisui-row">'
+      + '<span class="taisui-label">太岁</span>'
+      + '<span class="taisui-paren">（<span class="gs-dropdown" id="taisui-year">'
+      + '<button type="button" class="gs-trigger" id="taisui-trigger" aria-haspopup="listbox" aria-expanded="false">'
+      + '<span class="gs-prefix">' + esc(curLabel) + ' · </span><b class="gs-hot">' + esc(info.name) + '</b>'
+      + '<span class="gs-arrow">▾</span>'
+      + '</button>'
+      + '<div class="gs-menu hidden" id="taisui-menu" role="listbox" aria-label="选择流年年份">'
+      + items.join('')
+      + '</div>'
+      + '</span>）</span>'
+      + '</div>';
+  }
+
   function renderTaisui(r) {
     if (!r || !r.minggong || !r.minggong.ganzhi) return '';
     var xu = r.xuAge;
@@ -1064,22 +1109,7 @@
       var html = guanshaRowHtml(r, age);
       if (html) return html;
     }
-    var range = taisuiYearRange(r);
-    var year = taisuiYearOf(r);
-    var info = Bazi.taiSuiForYear(r.minggong.ganzhi, year);
-    if (!info) return '';
-    var opts = [];
-    for (var y = range.start; y <= range.end; y++) {
-      var gz = Bazi.ganzhiOfYear(y);
-      opts.push('<option value="' + y + '"' + (y === year ? ' selected' : '') + '>' + y + ' ' + gz + '年</option>');
-    }
-    return '<div class="taisui-row">'
-      + '<span class="taisui-label">太岁</span>'
-      + '<span class="taisui-paren">（<span class="taisui-select-wrap"><select id="taisui-year" class="taisui-select" aria-label="选择流年年份">'
-      + opts.join('')
-      + '</select><span class="taisui-arrow">▾</span></span>）</span>'
-      + '<b id="taisui-name">' + esc(info.name) + '</b>'
-      + '</div>';
+    return taisuiRowHtml(r, taisuiYearOf(r));
   }
 
   /* ---------- 命例页 ---------- */
@@ -1435,7 +1465,7 @@
     };
 
     $('btn-pick-datetime').onclick = function () { unlockAudio(); openPicker(); };
-    $('btn-quick-voice').onclick = function () { showView('smart'); };
+    $('btn-quick-voice').onclick = function () { syncInputUI(); showView('smart'); };
 
     $('btn-smart-back').onclick = function () { goBack(); };
     $('btn-smart-home').onclick = function () {
@@ -1680,23 +1710,15 @@
       this.value = '';
     };
 
-    document.addEventListener('change', function (e) {
-      if (e.target && e.target.id === 'taisui-year') {
-        state.taisuiYear = parseInt(e.target.value, 10) || new Date().getFullYear();
-        var r = state.currentResult;
-        var nameEl = $('taisui-name');
-        if (r && r.minggong && r.minggong.ganzhi && nameEl) {
-          var info = Bazi.taiSuiForYear(r.minggong.ganzhi, state.taisuiYear);
-          if (info) nameEl.textContent = info.name;
-        }
-      }
-    });
-
     document.addEventListener('click', function (e) {
       var close = e.target.closest('[data-close]');
       if (close) { $(close.dataset.close).classList.add('hidden'); return; }
       var gsTrigger = e.target.closest('#guansha-trigger');
       if (gsTrigger) {
+        var tsMenu0 = $('taisui-menu');
+        if (tsMenu0) tsMenu0.classList.add('hidden');
+        var tsTrig0 = $('taisui-trigger');
+        if (tsTrig0) tsTrig0.setAttribute('aria-expanded', 'false');
         var gsMenu = $('guansha-menu');
         if (gsMenu) {
           var nowOpen = gsMenu.classList.toggle('hidden');
@@ -1705,7 +1727,7 @@
         return;
       }
       var gsItemEl = e.target.closest('.gs-item');
-      if (gsItemEl) {
+      if (gsItemEl && gsItemEl.dataset.age) {
         state.guanshaAge = parseInt(gsItemEl.dataset.age, 10) || 1;
         var rowEl = document.querySelector('.taisui-row');
         if (rowEl && state.currentResult) {
@@ -1714,11 +1736,40 @@
         }
         return;
       }
+      var tsTrigger = e.target.closest('#taisui-trigger');
+      if (tsTrigger) {
+        var gsMenu1 = $('guansha-menu');
+        if (gsMenu1) gsMenu1.classList.add('hidden');
+        var gsTrig1 = $('guansha-trigger');
+        if (gsTrig1) gsTrig1.setAttribute('aria-expanded', 'false');
+        var tsMenu = $('taisui-menu');
+        if (tsMenu) {
+          var tsNowOpen = tsMenu.classList.toggle('hidden');
+          tsTrigger.setAttribute('aria-expanded', tsNowOpen ? 'false' : 'true');
+        }
+        return;
+      }
+      var tsItemEl = e.target.closest('.ts-item');
+      if (tsItemEl) {
+        state.taisuiYear = parseInt(tsItemEl.dataset.year, 10) || new Date().getFullYear();
+        var rowEl2 = document.querySelector('.taisui-row');
+        if (rowEl2 && state.currentResult) {
+          var newHtml2 = taisuiRowHtml(state.currentResult, state.taisuiYear);
+          if (newHtml2) rowEl2.outerHTML = newHtml2;
+        }
+        return;
+      }
       var openMenu = $('guansha-menu');
       if (openMenu && !openMenu.classList.contains('hidden') && !e.target.closest('#guansha-age')) {
         openMenu.classList.add('hidden');
         var trig = $('guansha-trigger');
         if (trig) trig.setAttribute('aria-expanded', 'false');
+      }
+      var openTsMenu = $('taisui-menu');
+      if (openTsMenu && !openTsMenu.classList.contains('hidden') && !e.target.closest('#taisui-year')) {
+        openTsMenu.classList.add('hidden');
+        var tsTrig = $('taisui-trigger');
+        if (tsTrig) tsTrig.setAttribute('aria-expanded', 'false');
       }
       var catChip = e.target.closest('.category-chip');
       if (catChip) {
